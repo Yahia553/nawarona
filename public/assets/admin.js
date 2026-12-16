@@ -8,6 +8,9 @@
   const OCC = { katb: 'كتب كتاب', hennawed: 'حنة وفرح', engage: 'خطوبة', henna: 'حنة', wedding: 'فرح' };
   const TPL = { royal: 'القصر', rose: 'الورد', katb: 'المشربية', night: 'الفوانيس', white: 'الأبيض', henna: 'الحنة', ring: 'الشبكة', garden: 'الجنينة' };
   const ORDER_ST = { pending: 'مستني الدفع', paid: 'اتدفع', cancelled: 'ملغي' };
+  // رفعوا صورة التحويل ومستنيين المراجعة: بتظهر مختلفة عن «مستني الدفع» العادي
+  const inReview = o => o.status === 'pending' && !!o.receipt_at;
+  const stOf = o => inReview(o) ? ['review', 'راجع التحويل'] : [o.status, ORDER_ST[o.status] || o.status];
   const INV_ST = { draft: 'مسودة', pending: 'بتتجهّز', active: 'شغالة', expired: 'انتهت', closed: 'مقفولة' };
   const PKG = { 1: 'دعوة واحدة', 2: 'دعوتين', 3: '٣ دعوات' };
 
@@ -65,7 +68,7 @@
       <section class="list-col card" aria-label="الطلبات">
         <div class="tools">
           <input class="inp" id="q" type="search" placeholder="دوّر برقم الطلب أو الموبايل" autocomplete="off">
-          <div class="chips" id="chips">${[['', 'الكل'], ['pending', 'مستني الدفع'], ['paid', 'اتدفع'], ['cancelled', 'ملغي']].map(([k, n]) => `<button type="button" class="chipb" data-st="${k}" aria-pressed="${S.status === k}">${n}</button>`).join('')}</div>
+          <div class="chips" id="chips">${[['', 'الكل'], ['review', 'راجع التحويل'], ['pending', 'مستني الدفع'], ['paid', 'اتدفع'], ['cancelled', 'ملغي']].map(([k, n]) => `<button type="button" class="chipb" data-st="${k}" aria-pressed="${S.status === k}">${n}</button>`).join('')}</div>
         </div>
         <ul class="olist" id="olist"></ul>
         <button class="btn btn-ghost sm" id="more" type="button" hidden style="margin-top:10px">اعرض أكتر</button>
@@ -96,7 +99,7 @@
 
   function renderList() {
     $('#olist').innerHTML = S.orders.length ? S.orders.map(o => `<li><button type="button" data-code="${esc(o.code)}" aria-current="${o.code === S.code}">
-      <span><span class="code">${esc(o.code)}</span> <span class="st ${esc(o.status)}">${ORDER_ST[o.status] || esc(o.status)}</span></span>
+      <span><span class="code">${esc(o.code)}</span> <span class="st ${esc(stOf(o)[0])}">${esc(stOf(o)[1])}</span></span>
       <span class="amt">${ar(o.total)} ج</span>
       <span class="sub">${esc(o.invitations.map(i => `${OCC[i.occasion] || ''} ${i.groom} و${i.bride}`).join(' · '))}</span>
       <span class="sub ltr" style="text-align:right">${esc(o.contact_phone)} — ${when(o.created_at)}</span>
@@ -125,7 +128,7 @@
       `أهلًا 🤍 دعوتكم «${who}» على نورونا جاهزة ومستنية الدفع بس.`, '',
       `حوّلوا ${ar(o.total)} جنيه إنستاباي على الرقم ده: ${o.instapay}`,
       ...(o.instapayLink ? [`أو افتحوا إنستاباي على طول من هنا: ${o.instapayLink}`] : []), '',
-      'وبعد التحويل ارفعوا صورة التحويل من اللينك ده، والدعوة هتشتغل على طول ويوصلكم لينكها:', o.payUrl,
+      'وبعد التحويل ارفعوا صورة التحويل من اللينك ده، وهنراجعها ونفعّل الدعوة ونبعتلكم لينكها:', o.payUrl,
     ].join('\n');
   }
 
@@ -134,7 +137,7 @@
     const active = invs.some(i => i.status === 'active');
     $('#detail').innerHTML = `<div class="detail">
       <button class="btn btn-ghost sm back" type="button" id="back">← الطلبات</button>
-      <div class="dhead"><h2>${esc(o.code)}</h2><span class="st ${esc(o.status)}">${ORDER_ST[o.status]}</span></div>
+      <div class="dhead"><h2>${esc(o.code)}</h2><span class="st ${esc(stOf(o)[0])}">${esc(stOf(o)[1])}</span></div>
       <dl class="kv">
         <dt>الباقة</dt><dd>${PKG[o.package] || o.package}${o.addon ? ' + صور' : ''}</dd>
         <dt>الإجمالي</dt><dd><strong>${ar(o.total)} ج</strong></dd>
@@ -142,16 +145,18 @@
         <dt>اتطلب</dt><dd>${when(o.created_at)}</dd>
         ${o.paid_at ? `<dt>اتدفع</dt><dd>${when(o.paid_at)}</dd>` : ''}
       </dl>
-      ${o.receipt ? `<div class="receipt"><h3>صورة التحويل</h3>
-        <p class="muted">الدعوات اتفعّلت لوحدها أول ما العرسان رفعوها. اتأكدوا إن المبلغ وصل، ولو الصورة مزوّرة الغوا الطلب.</p>
+      ${o.receipt ? `<div class="receipt"><h3>صورة التحويل${inReview(o) ? ` <small class="muted">وصلت ${when(o.receipt_at)}</small>` : ''}</h3>
+        <p class="muted">${inReview(o) ? `افتح أبلكيشن إنستاباي واتأكد إن <b>${ar(o.total)} ج</b> وصلوا فعلًا. لو وصلوا دوس «المبلغ وصل، فعّل الدعوة». ولو الصورة مش تحويل أو المبلغ ما وصلش دوس «الصورة غلط»، والطلب يرجع مستني الدفع ويقدروا يرفعوا صورة تانية.`
+          : o.status === 'pending' ? 'دي آخر صورة رفعوها، واترفضت.' : 'الصورة اللي اتراجعت.'}</p>
         <a href="/api/admin/orders/${encodeURIComponent(o.code)}/receipt" target="_blank" rel="noopener"><img src="/api/admin/orders/${encodeURIComponent(o.code)}/receipt" alt="صورة التحويل للطلب ${esc(o.code)}"></a>
       </div>` : ''}
       <div class="acts">
-        ${o.status === 'pending' ? '<button class="btn btn-gold" type="button" id="paid">تم الدفع</button>' : ''}
+        ${o.status === 'pending' ? `<button class="btn btn-gold" type="button" id="paid">${inReview(o) ? 'المبلغ وصل، فعّل الدعوة' : 'تم الدفع'}</button>` : ''}
+        ${inReview(o) ? '<button class="btn btn-ghost" type="button" id="reject">الصورة غلط</button>' : ''}
         ${o.status !== 'cancelled' ? '<button class="btn btn-danger" type="button" id="cancel">إلغاء الطلب</button>' : ''}
       </div>
-      ${o.status === 'pending' && o.payUrl ? `<div class="send"><h3>تذكير بالدفع</h3>
-        <p class="muted">لسه ما رفعوش صورة التحويل. ابعتلهم الرسالة دي، واللينك اللي فيها بيفتح صفحة الدفع على طول، وأول ما يرفعوا الصورة الدعوة بتشتغل.</p>
+      ${o.status === 'pending' && o.payUrl && !inReview(o) ? `<div class="send"><h3>تذكير بالدفع</h3>
+        <p class="muted">لسه ما رفعوش صورة التحويل. ابعتلهم الرسالة دي، واللينك اللي فيها بيفتح صفحة الدفع على طول، وبعد ما يرفعوا الصورة هتلاقيها هنا تراجعها.</p>
         <textarea class="inp" id="rmsg" readonly>${esc(remindMessage(S.detail))}</textarea>
         <div class="acts"><button class="btn btn-ghost sm" type="button" data-copy-el="rmsg">انسخ الرسالة</button><a class="btn btn-gold sm" target="_blank" rel="noopener" href="https://wa.me/${esc(waNumber(o.contact_phone))}?text=${encodeURIComponent(remindMessage(S.detail))}">ابعت التذكير واتساب</a></div>
       </div>` : ''}
@@ -175,7 +180,8 @@
     </div>`;
     const d = $('#detail');
     $('#back').addEventListener('click', () => { $('#grid').classList.remove('has-detail'); S.code = null; history.replaceState(null, '', location.pathname); renderList(); });
-    $('#paid')?.addEventListener('click', () => act(`/orders/${encodeURIComponent(o.code)}/paid`, 'POST', null, 'اتفعّلت الدعوات', `تأكيد: الطلب ${o.code} اتدفع؟ الدعوات هتشتغل فورًا.`));
+    $('#paid')?.addEventListener('click', () => act(`/orders/${encodeURIComponent(o.code)}/paid`, 'POST', null, 'اتفعّلت الدعوات، ابعتلهم اللينكات', `تأكيد: ${ar(o.total)} ج وصلوا فعلًا للطلب ${o.code}؟ الدعوات هتشتغل فورًا.`));
+    $('#reject')?.addEventListener('click', () => act(`/orders/${encodeURIComponent(o.code)}/reject-receipt`, 'POST', null, 'الطلب رجع مستني الدفع', `الصورة دي غلط؟ الطلب ${o.code} هيرجع «مستني الدفع» وهيقدروا يرفعوا صورة تانية. كلّمهم واتساب وقولهم.`));
     $('#cancel')?.addEventListener('click', () => act(`/orders/${encodeURIComponent(o.code)}/cancel`, 'POST', null, 'الطلب اتلغى', `إلغاء الطلب ${o.code}؟ الدعوات هتتقفل ومش هتفتح للضيوف.`));
     $('#savenote').addEventListener('click', async () => {
       try { await api(`/orders/${encodeURIComponent(o.code)}/note`, { method: 'PATCH', body: { note: $('#note').value } }); toast('الملاحظة اتحفظت'); }
@@ -186,7 +192,6 @@
   }
 
   // ===== الأرقام اللي فوق =====
-  const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
   // طلب واحد، طلبين، ٣ طلبات … ١٠ طلبات، ١١ طلب
   const orders = n => n === 1 ? 'طلب واحد' : n === 2 ? 'طلبين' : n >= 3 && n <= 10 ? `${ar(n)} طلبات` : `${ar(n)} طلب`;
   async function loadStats() {
@@ -194,18 +199,18 @@
     try { s = await api('/stats'); } catch (e) { return; }
     const tile = (cls, label, value, sub, attrs = '') => `<${attrs ? 'button type="button"' : 'div'} class="stat ${cls}" ${attrs}><small>${label}</small><b>${value}</b>${sub ? `<span>${sub}</span>` : ''}</${attrs ? 'button' : 'div'}>`;
     $('#stats').innerHTML = [
-      tile(s.pending ? 'hot' : '', 'مستني الدفع', ar(s.pending), s.pending ? 'دوس عشان تشوفهم' : 'مفيش حاجة مستنياك', 'data-show-pending'),
+      tile(s.review ? 'hot' : '', 'صور تحويل مستنياك', ar(s.review), s.review ? 'دوس وراجعها' : 'مفيش حاجة مستنياك', 'data-show="review"'),
+      tile('', 'مستني الدفع', ar(s.pending - s.review), s.pending - s.review ? 'دوس عشان تبعتلهم تذكير' : 'مفيش', 'data-show="pending"'),
       tile('', 'إيرادات الشهر ده', `${ar(s.revenue_month)} ج`, `الإجمالي من الأول ${ar(s.revenue_all)} ج`),
       tile('', 'اتدفع الشهر ده', ar(s.paid_month), `من ${orders(s.orders_month)} جم الشهر ده`),
       tile('', 'دعوات شغالة دلوقتي', ar(s.active), ''),
       tile('', 'ضيوف أكّدوا حضورهم', ar(s.guests), `${ar(s.views)} مشاهدة للدعوات`),
-      tile('', 'أخدوا إضافة الصور', `${ar(pct(s.paid_addon, s.paid_all))}٪`, `${ar(s.paid_addon)} من ${orders(s.paid_all)} مدفوعة`),
     ].join('');
-    $('#stats [data-show-pending]').addEventListener('click', () => {
-      S.status = 'pending';
-      document.querySelectorAll('#chips [data-st]').forEach(x => x.setAttribute('aria-pressed', x.dataset.st === 'pending'));
+    document.querySelectorAll('#stats [data-show]').forEach(b => b.addEventListener('click', () => {
+      S.status = b.dataset.show;
+      document.querySelectorAll('#chips [data-st]').forEach(x => x.setAttribute('aria-pressed', x.dataset.st === S.status));
       loadOrders(); $('#grid').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
+    }));
   }
 
   async function act(path, method, body, okMsg, confirmMsg) {

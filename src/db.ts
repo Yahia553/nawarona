@@ -19,7 +19,7 @@ export type InvitationRow = {
   created_at: number; activated_at: number | null; expires_at: number | null;
 };
 
-/** الطلب paid ودعواته active. من «تم الدفع» في الأدمن، ومن رفع العرسان لصورة التحويل */
+/** الطلب paid ودعواته active. من «تم الدفع» في الأدمن بس (بعد ما يراجع صورة التحويل) */
 export async function activateOrder(db: D1Database, orderId: string, now = Date.now()) {
   const invs = (await db.prepare('SELECT id, events FROM invitations WHERE order_id = ?').bind(orderId).all<{ id: string; events: string }>()).results;
   await db.batch([

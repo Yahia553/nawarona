@@ -123,10 +123,13 @@
       : `<li class="empty">${D.rsvps.length ? 'مفيش ردود بالبحث ده' : 'لسه محدش ردّ. ابعتوا اللينك وهتلاقوا الردود هنا أول بأول.'}</li>`;
   }
 
-  // ===== الدفع: لسه ما دفعوش، يحوّلوا ويرفعوا صورة التحويل والدعوة تشتغل على طول =====
+  // ===== الدفع: لسه ما دفعوش، يحوّلوا ويرفعوا صورة التحويل، وبعدها بنراجعها ونفعّل الدعوة =====
   function payHTML(p) {
+    if (p.review) return `<p class="notebox">وصلتنا صورة التحويل 🤍 بنراجعها ونفعّل الدعوة في خلال ساعة (من ١٢ الضهر لـ ١٢ بالليل)، وهنبعتلكم رسالة واتساب أول ما تشتغل.</p>
+      <div class="acts"><label class="btn btn-ghost sm file">رفعتوا صورة غلط؟ ارفعوا الصح<input class="vh" type="file" accept="image/*" id="receipt"></label></div>
+      <p class="muted small" id="rstatus" role="status" hidden></p>`;
     const how = `إنستاباي على <b dir="ltr">${esc(p.instapay)}</b>${p.vfcash ? ` أو فودافون كاش على <b dir="ltr">${esc(p.vfcash)}</b>` : ''}`;
-    return `<p class="notebox">الدعوة لسه مستنية الدفع. حوّلوا <b>${ar(p.total)} ج</b> ${how}، وارفعوا صورة التحويل هنا ودعوتكم هتشتغل على طول.</p>
+    return `<p class="notebox">الدعوة لسه مستنية الدفع. حوّلوا <b>${ar(p.total)} ج</b> ${how}، وارفعوا سكرين شوت التحويل هنا، وهنراجعه ونفعّل دعوتكم.</p>
       <div class="acts">${p.instapayLink ? `<a class="btn btn-ghost" href="${esc(p.instapayLink)}" target="_blank" rel="noopener">افتحوا إنستاباي</a>` : ''}<label class="btn btn-gold file">ارفعوا صورة التحويل<input class="vh" type="file" accept="image/*" id="receipt"></label></div>
       <p class="muted small" id="rstatus" role="status" hidden></p>`;
   }
@@ -137,7 +140,7 @@
       say('بنجهّز الصورة…');
       const blob = await shrinkImage(file);
       D = await upload('/receipt', blob, pct => say(`بنرفع… ${ar(Math.round(pct * 100))}٪`));
-      render(); toast('تمام، اتأكد الدفع ودعوتكم اشتغلت');
+      render(); toast('وصلتنا الصورة، هنراجعها ونفعّل دعوتكم');
       window.scrollTo({ top: 0 });
     } catch (e) { if (e.message !== 'auth') { say(e.message); inp.disabled = false; inp.value = ''; } }
   }

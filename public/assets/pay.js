@@ -1,4 +1,4 @@
-// لينك الدفع (/pay/Z-1234?t=…): المبلغ ورقم التحويل، ورفع صورة التحويل، وبعدها لينك الدعوة على طول.
+// لينك الدفع (/pay/Z-1234?t=…): المبلغ ورقم التحويل، ورفع صورة التحويل، وبعد ما الأدمن يراجعها لينك الدعوة.
 (() => {
   const { esc, ar, OCC, shrinkImage } = window.Nawarona;
   const $ = (s, r = document) => r.querySelector(s);
@@ -21,16 +21,29 @@
   function render(d) {
     if (d.status === 'paid') return paid(d);
     if (d.status === 'cancelled') return shell('<section class="card"><p class="notebox">الطلب ده اتلغى. لو محتاجين حاجة كلّمونا واتساب.</p></section>', d);
+    if (d.review) return review(d);
     const how = `إنستاباي على <b dir="ltr">${esc(d.instapay)}</b>${d.vfcash ? ` أو فودافون كاش على <b dir="ltr">${esc(d.vfcash)}</b>` : ''}`;
     shell(`<section class="card">
         <h2>دعوتكم جاهزة، فاضل الدفع بس</h2>
-        <p class="muted">حوّلوا <b>${ar(d.total)} ج</b> ${how}، وارفعوا صورة التحويل هنا ودعوتكم هتشتغل على طول، ويوصلكم لينكها تبعتوه لكل المعازيم.</p>
+        <p class="muted">حوّلوا <b>${ar(d.total)} ج</b> ${how}، وارفعوا سكرين شوت التحويل هنا. بنراجعه ونفعّل دعوتكم، ويوصلكم لينكها تبعتوه لكل المعازيم.</p>
         <div class="linkrow"><input class="inp" id="ip" readonly value="${esc(d.instapay)}" aria-label="رقم إنستاباي"><button class="btn btn-ghost sm" type="button" id="copy-ip">انسخ الرقم</button></div>
         ${d.instapayLink ? `<div class="acts"><a class="btn btn-ghost" href="${esc(d.instapayLink)}" target="_blank" rel="noopener">افتحوا إنستاباي وحوّلوا ${ar(d.total)} ج</a></div>` : ''}
         <div class="acts"><label class="btn btn-gold file">ارفعوا صورة التحويل<input class="vh" type="file" accept="image/*" id="receipt"></label></div>
         <p class="muted small" id="rstatus" role="status" hidden></p>
       </section>`, d);
     $('#copy-ip').addEventListener('click', () => copy($('#ip'), 'اتنسخ الرقم'));
+    $('#receipt').addEventListener('change', e => { if (e.target.files.length) send(e.target.files[0]); });
+  }
+
+  // رفعوا الصورة وبنراجعها: يقدروا يرفعوا صورة تانية لو الأولى غلط
+  function review(d) {
+    shell(`<section class="card">
+        <h2>وصلتنا صورة التحويل</h2>
+        <p class="notebox">وصلتنا صورة التحويل 🤍 بنراجعها ونفعّل الدعوة في خلال ساعة (من ١٢ الضهر لـ ١٢ بالليل)، وهنبعتلكم رسالة واتساب أول ما تشتغل.</p>
+        <p class="muted small">ارجعوا للينك ده في أي وقت، ولما الدعوة تشتغل هتلاقوا لينكها هنا.</p>
+        <div class="acts"><label class="btn btn-ghost sm file">رفعتوا صورة غلط؟ ارفعوا الصح<input class="vh" type="file" accept="image/*" id="receipt"></label></div>
+        <p class="muted small" id="rstatus" role="status" hidden></p>
+      </section>`, d);
     $('#receipt').addEventListener('change', e => { if (e.target.files.length) send(e.target.files[0]); });
   }
 
@@ -75,7 +88,7 @@
     try {
       say('بنجهّز الصورة…');
       const d = await upload(await shrinkImage(file), p => say(`بنرفع… ${ar(Math.round(p * 100))}٪`));
-      paid(d);
+      render(d);
       scrollTo({ top: 0, behavior: 'smooth' });
     } catch (er) { if (er.message !== 'auth') { say(er.message); inp.disabled = false; inp.value = ''; } }
   }

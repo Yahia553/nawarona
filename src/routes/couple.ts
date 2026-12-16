@@ -7,7 +7,7 @@ import { cairoToday } from '../lib/time';
 import { validateEvents, validateNames, validateNotes, validateProgram, validateWording } from '../lib/validate';
 import { isOccasion, isTemplate } from '../occasions';
 import { HTML_HEADERS, page } from '../lib/html';
-import { activateOrder, effectiveStatus, expiryFor, getInvitation, publicInvite, receiptPrefix, type InvitationRow } from '../db';
+import { effectiveStatus, expiryFor, getInvitation, publicInvite, receiptPrefix, type InvitationRow } from '../db';
 import { MB, MEDIA_RULES, isMediaKind, photosFull, removeMedia, sniff, storeMedia } from './media';
 
 type C = Context<{ Bindings: Env }>;
@@ -45,7 +45,7 @@ async function dashData(c: C, row: InvitationRow) {
   const [rsvps, order] = await Promise.all([
     db.prepare('SELECT name, side, count, attending, message, created_at, updated_at FROM rsvps WHERE invitation_id = ? ORDER BY updated_at DESC LIMIT ?')
       .bind(row.id, RSVP_CAP).all<Rsvp>().then(r => r.results),
-    db.prepare('SELECT addon, status, total FROM orders WHERE id = ?').bind(row.order_id).first<{ addon: number; status: string; total: number }>(),
+    db.prepare('SELECT addon, status, total, receipt_at FROM orders WHERE id = ?').bind(row.order_id).first<{ addon: number; status: string; total: number; receipt_at: number | null }>(),
   ]);
   const yes = rsvps.filter(r => r.attending), g = yes.filter(r => r.side === 'g').reduce((a, r) => a + r.count, 0), b = yes.filter(r => r.side === 'b').reduce((a, r) => a + r.count, 0);
   return {
@@ -56,8 +56,8 @@ async function dashData(c: C, row: InvitationRow) {
       shareUrl: `${origin}/${row.slug}`,
       previewUrl: `${origin}/${row.slug}?preview=${await previewToken(c.env.SESSION_SECRET, row.slug)}`,
     },
-    // لسه ما دفعوش: المبلغ وأرقام التحويل عشان يدفعوا ويرفعوا الصورة من اللوحة
-    pay: order?.status === 'pending' ? { total: order.total, instapay: c.env.INSTAPAY, vfcash: c.env.VFCASH, ...(c.env.INSTAPAY_LINK ? { instapayLink: c.env.INSTAPAY_LINK } : {}) } : null,
+    // لسه ما دفعوش: المبلغ وأرقام التحويل عشان يدفعوا ويرفعوا الصورة من اللوحة. review = رفعوا الصورة وبنراجعها
+    pay: order?.status === 'pending' ? { total: order.total, instapay: c.env.INSTAPAY, vfcash: c.env.VFCASH, ...(c.env.INSTAPAY_LINK ? { instapayLink: c.env.INSTAPAY_LINK } : {}), review: !!order.receipt_at } : null,
     stats: { g, b, total: g + b, declined: rsvps.length - yes.length, replies: rsvps.length },
     rsvps: rsvps.map(r => ({ ...r, attending: !!r.attending })),
   };
@@ -156,15 +156,17 @@ coupleApi.delete('/:slug/media', async c => {
   return c.json(await dashData(c, (await getInvitation(c.env.DB, row.slug))!));
 });
 
-// ===== صورة التحويل: بتفعّل الطلب كله على طول (الأدمن بيراجعها بعدين ويلغي لو مزوّرة) =====
+// ===== صورة التحويل: بتتحفظ وبتستنى مراجعة الأدمن («تم الدفع» هو اللي بيفعّل) =====
 // نفس طريقة رفع الصور: الـ body هو الملف نفسه
 const RECEIPT_MAX = 2 * MB;
+// كذا صورة لنفس الطلب مسموحة (لو الأولى غلط)، بس بحد
+const RECEIPTS_PER_ORDER = 5;
 
-/** صورة التحويل للطلب ده: لو لسه pending بتتحفظ والطلب كله بيتفعّل. بيرجّع رسالة خطأ أو null.
+/** صورة التحويل للطلب ده: لو لسه pending بتتحفظ وبيتسجل وقتها عشان الأدمن يراجعها. بيرجّع رسالة خطأ أو null.
  * من لوحة العرسان (/api/d/:slug/receipt) ومن لينك الدفع اللي الأدمن بيبعته (/api/pay/:code/receipt) */
 export async function acceptReceipt(c: C, o: { id: string; status: string }): Promise<Response | null> {
   if (o.status === 'cancelled') return fail('الطلب ده ملغي، كلّمونا واتساب', 403);
-  // لو اتفعّل خلاص (من دعوة تانية في نفس الطلب أو من الأدمن) مفيش صورة تانية بتتحفظ
+  // لو اتفعّل خلاص (من الأدمن) مفيش صورة تانية بتتحفظ
   if (o.status !== 'pending') return null;
   const tooBig = () => fail('الصورة أكبر من ٢ ميجا', 413);
   if (Number(c.req.header('content-length') || 0) > RECEIPT_MAX) return tooBig();
@@ -172,8 +174,10 @@ export async function acceptReceipt(c: C, o: { id: string; status: string }): Pr
   if (buf.byteLength > RECEIPT_MAX) return tooBig();
   const t = buf.byteLength >= 64 ? sniff(new Uint8Array(buf, 0, 16)) : null;
   if (!t) return fail('الصورة لازم تكون webp أو jpg');
+  const have = (await c.env.MEDIA.list({ prefix: receiptPrefix(o.id), limit: RECEIPTS_PER_ORDER })).objects.length;
+  if (have >= RECEIPTS_PER_ORDER) return fail('وصلنا صور كتير للطلب ده. لو فيه مشكلة كلّمونا واتساب', 429);
   await c.env.MEDIA.put(`${receiptPrefix(o.id)}${ulid()}.${t.ext}`, buf, { httpMetadata: { contentType: t.mime } });
-  await activateOrder(c.env.DB, o.id);
+  await c.env.DB.prepare("UPDATE orders SET receipt_at = ? WHERE id = ? AND status = 'pending'").bind(Date.now(), o.id).run();
   return null;
 }
 
@@ -192,7 +196,9 @@ coupleApi.post('/:slug/receipt', async c => {
   if (!o) return fail('الطلب ده ملغي، كلّمونا واتساب', 403);
   const err = await acceptReceipt(c, o);
   if (err) return err;
-  return c.json({ ...(await dashData(c, (await getInvitation(c.env.DB, row.slug))!)), links: await orderLinks(c, o.id) });
+  // لينكات الدعوات بتتبعت للمعازيم، فبترجع بس لو الطلب اتفعّل فعلًا
+  const paid = (await c.env.DB.prepare('SELECT status FROM orders WHERE id = ?').bind(o.id).first<{ status: string }>())?.status === 'paid';
+  return c.json({ ...(await dashData(c, (await getInvitation(c.env.DB, row.slug))!)), links: paid ? await orderLinks(c, o.id) : [] });
 });
 
 // ===== CSV للإكسل =====

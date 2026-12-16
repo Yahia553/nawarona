@@ -13,7 +13,7 @@ import { payUrl } from './pay';
 
 type OrderRow = {
   id: string; code: string; package: number; addon: number; total: number; status: 'pending' | 'paid' | 'cancelled';
-  contact_phone: string; created_at: number; paid_at: number | null; admin_note: string | null;
+  contact_phone: string; created_at: number; paid_at: number | null; admin_note: string | null; receipt_at: number | null;
 };
 
 // ===== الصفحة =====
@@ -63,6 +63,7 @@ adminApi.get('/stats', async c => {
     db.prepare(
       `SELECT
          COALESCE(SUM(status = 'pending'), 0) AS pending,
+         COALESCE(SUM(status = 'pending' AND receipt_at IS NOT NULL), 0) AS review,
          COALESCE(SUM(CASE WHEN status = 'paid' AND paid_at >= ?1 THEN total ELSE 0 END), 0) AS revenue_month,
          COALESCE(SUM(status = 'paid' AND paid_at >= ?1), 0) AS paid_month,
          COALESCE(SUM(created_at >= ?1), 0) AS orders_month,
@@ -93,6 +94,8 @@ adminApi.get('/orders', async c => {
   const db = c.env.DB, status = c.req.query('status'), q = (c.req.query('q') || '').trim(), before = Number(c.req.query('before') || 0);
   const where: string[] = [], args: unknown[] = [];
   if (status === 'pending' || status === 'paid' || status === 'cancelled') { where.push('status = ?'); args.push(status); }
+  // رفعوا صورة التحويل ومستنيين المراجعة
+  if (status === 'review') where.push("status = 'pending' AND receipt_at IS NOT NULL");
   if (q) {
     const code = asCode(q), phone = normalizePhone(q);
     if (!code && !phone) return c.json({ orders: [], next: null });
@@ -116,7 +119,7 @@ adminApi.get('/orders', async c => {
 
 const orderOut = (o: OrderRow) => ({
   code: o.code, status: o.status, package: o.package, addon: !!o.addon, total: o.total, contact_phone: o.contact_phone,
-  created_at: o.created_at, paid_at: o.paid_at, admin_note: o.admin_note || '',
+  created_at: o.created_at, paid_at: o.paid_at, admin_note: o.admin_note || '', receipt_at: o.receipt_at,
 });
 
 const getOrder = (db: D1Database, code: string) => db.prepare('SELECT * FROM orders WHERE code = ?').bind(code).first<OrderRow>();
@@ -165,12 +168,21 @@ adminApi.post('/orders/:code/paid', async c => {
   return c.json(await orderDetail(c, (await getOrder(db, o.code))!));
 });
 
-// صورة التحويل اللي العرسان رفعوها (الطلب اتفعّل بيها على طول، فلو مزوّرة: «إلغاء الطلب»)
+// الصورة مش تحويل (أو المبلغ ما وصلش): الطلب يرجع «مستني الدفع» والعرسان يرفعوا صورة تانية
+adminApi.post('/orders/:code/reject-receipt', async c => {
+  const db = c.env.DB, o = await getOrder(db, c.req.param('code'));
+  if (!o) return fail('الطلب مش موجود', 404);
+  if (o.status !== 'pending') return fail(o.status === 'paid' ? 'الطلب ده متفعّل خلاص' : 'الطلب ده ملغي', 409);
+  await db.prepare('UPDATE orders SET receipt_at = NULL WHERE id = ?').bind(o.id).run();
+  return c.json(await orderDetail(c, (await getOrder(db, o.code))!));
+});
+
+// آخر صورة تحويل العرسان رفعوها. الطلب بيتفعّل بس لما الأدمن يراجعها ويدوس «تم الدفع»
 adminApi.get('/orders/:code/receipt', async c => {
   const o = await getOrder(c.env.DB, c.req.param('code'));
   if (!o) return fail('الطلب مش موجود', 404);
-  const first = (await c.env.MEDIA.list({ prefix: receiptPrefix(o.id), limit: 1 })).objects[0];
-  const obj = first && await c.env.MEDIA.get(first.key);
+  const last = (await c.env.MEDIA.list({ prefix: receiptPrefix(o.id), limit: 5 })).objects.at(-1);
+  const obj = last && await c.env.MEDIA.get(last.key);
   if (!obj) return fail('مفيش صورة تحويل للطلب ده', 404);
   const h = new Headers();
   obj.writeHttpMetadata(h);

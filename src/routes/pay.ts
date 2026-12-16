@@ -1,4 +1,4 @@
-// لينك الدفع: /pay/:code?t=TOKEN. الأدمن بيبعته واتساب للي عملوا طلب وما دفعوش، فيحوّلوا ويرفعوا صورة التحويل من غير لوحة.
+// لينك الدفع: /pay/:code?t=TOKEN. الأدمن بيبعته واتساب للي عملوا طلب وما دفعوش، فيحوّلوا ويرفعوا صورة التحويل من غير لوحة (والأدمن بيراجعها ويفعّل).
 // التوكن HMAC(KEY_PEPPER, pay:<order id>)، فمش محتاج يتخزن، وبيفتح الطلب ده بس (الدفع ولينكات الدعوة بعد التفعيل).
 import { Hono, type Context } from 'hono';
 import { fail } from './api';
@@ -7,7 +7,7 @@ import { HTML_HEADERS, page } from '../lib/html';
 import { acceptReceipt, orderLinks } from './couple';
 
 type C = Context<{ Bindings: Env }>;
-type Order = { id: string; code: string; status: string; total: number };
+type Order = { id: string; code: string; status: string; total: number; receipt_at: number | null };
 
 export const CODE_RE = /^Z-\d{4,6}$/;
 export const payToken = (pepper: string, orderId: string) => hmac(pepper, `pay:${orderId}`);
@@ -31,7 +31,7 @@ async function authed(c: C): Promise<Order | Response> {
   const t = h.startsWith('Bearer ') ? h.slice(7) : c.req.query('t') || '';
   const denied = () => fail('اللينك ده مش صحيح، اتأكدوا إنه نفس اللينك اللي وصلكم', 401);
   if (!CODE_RE.test(code) || !/^[A-Za-z0-9_-]{20,100}$/.test(t)) return denied();
-  const o = await c.env.DB.prepare('SELECT id, code, status, total FROM orders WHERE code = ?').bind(code).first<Order>();
+  const o = await c.env.DB.prepare('SELECT id, code, status, total, receipt_at FROM orders WHERE code = ?').bind(code).first<Order>();
   if (!o || !safeEqual(await payToken(c.env.KEY_PEPPER, o.id), t)) return denied();
   return o;
 }
@@ -39,7 +39,8 @@ async function authed(c: C): Promise<Order | Response> {
 async function payData(c: C, o: Order) {
   const links = await orderLinks(c, o.id);
   return {
-    code: o.code, status: o.status, total: o.total, instapay: c.env.INSTAPAY, vfcash: c.env.VFCASH, instapayLink: c.env.INSTAPAY_LINK || null,
+    // review = رفعوا صورة التحويل وبنراجعها
+    code: o.code, status: o.status, total: o.total, review: o.status === 'pending' && !!o.receipt_at, instapay: c.env.INSTAPAY, vfcash: c.env.VFCASH, instapayLink: c.env.INSTAPAY_LINK || null,
     invitations: links.map(({ occasion, groom, bride }) => ({ occasion, groom, bride })),
     // اللينكات بتتبعت للمعازيم، فبتظهر بعد الدفع بس
     links: o.status === 'paid' ? links : [],
@@ -56,6 +57,6 @@ payApi.post('/:code/receipt', async c => {
   if (o instanceof Response) return o;
   const err = await acceptReceipt(c, o);
   if (err) return err;
-  const now = await c.env.DB.prepare('SELECT id, code, status, total FROM orders WHERE id = ?').bind(o.id).first<Order>();
+  const now = await c.env.DB.prepare('SELECT id, code, status, total, receipt_at FROM orders WHERE id = ?').bind(o.id).first<Order>();
   return c.json(await payData(c, now!));
 });

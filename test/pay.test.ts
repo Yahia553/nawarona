@@ -32,13 +32,17 @@ describe('لينك الدفع (تذكير اللي ما دفعوش)', () => {
     expect(r.headers.get('cache-control')).toBe('no-store');
   });
 
-  it('رفع صورة التحويل منه بيفعّل الطلب ويرجّع لينك الدعوة', async () => {
+  it('رفع صورة التحويل منه بيستنى المراجعة، وبعد «تم الدفع» بيرجّع لينك الدعوة', async () => {
     const o = await createOrder();
     const t = tokenOf((await payLink(o.code))!);
     const r = await call(`/api/pay/${o.code}/receipt`, { method: 'POST', raw: webp(), type: 'image/webp', headers: { authorization: 'Bearer ' + t } });
     expect(r.status).toBe(200);
-    expect(r.json.status).toBe('paid');
-    expect(r.json.links.map((l: any) => l.shareUrl)).toEqual([`https://nawarona.test/${o.invitations[0].slug}`]);
+    expect(r.json.status).toBe('pending');
+    expect(r.json.review).toBe(true);
+    expect(r.json.links).toEqual([]);
+    expect((await call(`/api/d/${o.invitations[0].slug}`, { headers: o.invitations[0].auth })).json.invitation.status).toBe('pending');
+    await call(`/api/admin/orders/${o.code}/paid`, { method: 'POST', body: {}, headers: await adminCookie() });
+    expect((await call(`/api/pay/${o.code}?t=${t}`)).json.links.map((l: any) => l.shareUrl)).toEqual([`https://nawarona.test/${o.invitations[0].slug}`]);
     expect((await call(`/api/d/${o.invitations[0].slug}`, { headers: o.invitations[0].auth })).json.invitation.status).toBe('active');
     // بعد الدفع الأدمن مش بيشوف لينك دفع، واللينك القديم بيفتح على اللينكات
     expect(await payLink(o.code)).toBeNull();

@@ -418,7 +418,7 @@
   document.querySelectorAll('[data-open-guest]').forEach(b => b.addEventListener('click', () => openGuest()));
 
   // ===== الطلب: ٣ خطوات (راجعوا ← بياناتكم ← الدفع) =====
-  // بيتبعت للسيرفر (POST /api/orders)، وبعد التحويل بيرفعوا صورته والدعوة بتشتغل على طول.
+  // بيتبعت للسيرفر (POST /api/orders)، وبعد التحويل بيرفعوا صورته، والأدمن بيراجعها ويفعّل الدعوة.
   // لو السيرفر مش متاح بنرجع للطريقة القديمة: كل التفاصيل في رسالة الواتساب، عشان البيع ما يقفش.
   const modal = $('#order');
   const PKG_NAME = { 1: 'دعوة واحدة', 2: 'دعوتين (التانية بنص السعر)', 3: '٣ دعوات (التالتة ببلاش)' };
@@ -518,7 +518,7 @@
   }
 
   // --- الخطوة ٣: الدفع وصورة التحويل ---
-  // الصورة بتترفع بمفتاح لوحة أول دعوة، والسيرفر بيفعّل الطلب كله على طول ويرجّع لينكات الدعوات
+  // الصورة بتترفع بمفتاح لوحة أول دعوة، والطلب بيستنى مراجعة الأدمن («تم الدفع») عشان يتفعّل
   let paying = null;
   function showDone(j) {
     $('#pay-ip').textContent = CONFIG.instapay; $('#pay-vf').textContent = CONFIG.vfcash;
@@ -558,7 +558,7 @@
       x.upload.onprogress = e => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
       x.onload = () => {
         let j = {}; try { j = JSON.parse(x.responseText); } catch (e) {}
-        if (x.status === 200 && Array.isArray(j.links)) resolve(j); else reject(new Error(j.error || 'الرفع فشل، جرّبوا تاني'));
+        if (x.status === 200) resolve(j); else reject(new Error(j.error || 'الرفع فشل، جرّبوا تاني'));
       };
       x.onerror = () => reject(new Error('النت فاصل؟ جرّبوا تاني'));
       x.send(blob);
@@ -571,23 +571,18 @@
     try {
       say('بنجهّز الصورة…');
       const r = await sendReceipt(await shrinkImage(f), p => say(`بنرفع… ${ar(Math.round(p * 100))}٪`));
-      track('Purchase', { value: paying.total, currency: 'EGP', num_items: r.links.length }, `paid-${paying.code}`);
-      showPaid(r.links);
+      track('Purchase', { value: paying.total, currency: 'EGP', num_items: S.items.length }, `paid-${paying.code}`);
+      showReview();
     } catch (er) { say(er.message); inp.disabled = false; inp.value = ''; }
   });
-  // بعد الرفع على طول: لينك الدعوة يبعتوه للمعازيم
-  function showPaid(links) {
-    $('#paid-box').innerHTML = `<h4>تمام كده، اتأكد الدفع 🎉</h4>
-      <p class="hint">${links.length > 1 ? 'دعواتكم اشتغلت. دي لينكاتها، ابعتوها لكل المعازيم:' : 'دعوتكم اشتغلت. ده لينكها، ابعتوه لكل المعازيم:'}</p>
-      ${links.map(l => {
-        const id = `sl-${++linkId}`, o = OCC[l.occasion] || OCC.hennawed, msg = `${o.tag}: ${l.groom} و${l.bride}\nاتفضلوا دعوتنا 💛\n${l.shareUrl}`;
-        return `<div class="dlink"><label for="${id}">${esc(o.name)} · ${esc(l.groom)} و ${esc(l.bride)}</label><input id="${id}" readonly value="${esc(l.shareUrl)}"><button type="button" class="btn btn-ghost sm" data-copy="${id}">انسخ</button></div>
-          <div class="acts"><a class="btn btn-main sm" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">ابعتوها واتساب</a><a class="btn btn-ghost sm" href="${esc(l.shareUrl)}" target="_blank" rel="noopener">افتحوا الدعوة</a></div>`;
-      }).join('')}`;
-    ['#pay-step', '#rc-step', '#ocode'].forEach(sel => { $(sel).hidden = true; });
+  // بعد الرفع: الصورة وصلت وبنراجعها. لينك الدعوة بيظهر في لوحتهم وبيوصلهم واتساب أول ما تتفعّل
+  function showReview() {
+    $('#paid-box').innerHTML = `<h4>وصلتنا صورة التحويل 🤍</h4>
+      <p class="hint">بنراجعها ونفعّل ${S.items.length > 1 ? 'دعواتكم' : 'دعوتكم'} في خلال ساعة (من ١٢ الضهر لـ ١٢ بالليل)، وهنبعتلكم رسالة واتساب أول ما تشتغل. لينكها هيظهر كمان في لوحتكم اللي تحت.</p>`;
+    ['#pay-step', '#rc-step'].forEach(sel => { $(sel).hidden = true; });
     $('#paid-box').hidden = false;
     $('#dlinks h4 b')?.remove();
-    $('#order-h').textContent = 'دعوتكم اشتغلت';
+    $('#order-h').textContent = 'وصلتنا صورة التحويل';
     $('#order .sheet').scrollTop = 0;
   }
   async function submitOrder() {
@@ -668,12 +663,12 @@
     try {
       const res = await fetch(`/api/d/${encodeURIComponent(slug)}`, { headers: { Authorization: 'Bearer ' + k } });
       const j = res.ok ? await res.json() : null;
-      if (!j || !j.pay) return;
+      if (!j || !j.pay || j.pay.review) return;
       const box = document.createElement('aside');
       box.className = 'payrem'; box.setAttribute('role', 'status');
       box.innerHTML = `<button type="button" class="payrem-x" aria-label="اقفل">×</button>
         <strong>دعوتكم «${esc(j.invitation.groom)} و${esc(j.invitation.bride)}» مستنية الدفع بس 🤍</strong>
-        <span>حوّلوا ${ar(j.pay.total)} ج وارفعوا صورة التحويل، والدعوة تشتغل على طول.</span>
+        <span>حوّلوا ${ar(j.pay.total)} ج وارفعوا صورة التحويل، وهنفعّل الدعوة بعد ما نراجعها.</span>
         <a class="btn btn-main sm" href="${esc(u.pathname + u.search)}">كمّلوا الدفع</a>`;
       document.body.append(box);
       requestAnimationFrame(() => box.classList.add('on'));
