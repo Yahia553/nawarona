@@ -395,6 +395,7 @@
     guest.hidden = false; document.body.style.overflow = 'hidden'; pushOv();
     gInst = createInvite($('#gscreen'), { p: 'g', getData: toInvite, getTpl: () => tryTpl || S.tpl, replay: true, onRsvp: demoRsvp });
     $('#gbar').hidden = !tryTpl && !reveal;
+    guest.classList.toggle('has-bar', !$('#gbar').hidden);
     $('#gbar-back').textContent = reveal ? 'عدّلوا' : 'رجوع للقوالب';
     if (reveal) $('#gbar-pick').textContent = `اطلبوها بـ ${ar(BUNDLE[1])} جنيه`;
     if (tryTpl) { const id = tryTpl; $('#gbar-pick').textContent = `اختاروا ${tplName(id)}`; loadTpl(id).then(() => setTimeout(() => { if (gInst && tryTpl === id) gInst.open(false); }, REDUCE ? 0 : 350)); }
@@ -650,7 +651,8 @@
     setTimeout(() => { welcome.hidden = true; welcome.classList.remove('out'); }, REDUCE ? 0 : 300);
     S.started = true; save(); goStep(S.step || 1);
   });
-  if (APP && !S.started) { history.replaceState({ nw: 'welcome' }, ''); showWelcome(); }
+  // أول فتحة من الإعلان: الترحيب يظهر على طول من غير fade، عشان المصمم ما يبانش وراه لحظة
+  if (APP && !S.started) { history.replaceState({ nw: 'welcome' }, ''); welcome.classList.add('now'); showWelcome(); setTimeout(() => welcome.classList.remove('now'), 600); }
 
   // تذكير: عملوا طلب من الجهاز ده (آخر ٣٠ يوم) وما دفعوش لسه؟ كارت بيوديهم لصفحة الدفع في لوحتهم على طول
   (async () => {

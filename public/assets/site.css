@@ -669,3 +669,10 @@ input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and
 @media (max-width:420px){.prow{grid-template-columns:100px minmax(0,1fr) 34px;gap:6px}.prow input[type=time]{padding-inline:4px}.prow input[type=time]::-webkit-calendar-picker-indicator{display:none}}
 /* شاشات صغيرة (٣٢٠–٣٨٠): زراير «رجوع / شوفوا الدعوة / التالي» كانت بتركب على بعض */
 @media (max-width:380px){.wz-nav{gap:6px;padding-inline:10px}.wz-nav .btn{padding:10px 12px;font-size:14px}.wz-nav .wz-peek{white-space:nowrap;padding:10px 8px}}
+/* المعاينة بالشاشة الكاملة: شريط «اطلبوها» كان مغطي الأسامي و«دوس على الباب عشان يتفتح» */
+.guest.has-bar .op-cta{padding-bottom:calc(100px + env(safe-area-inset-bottom,0px))}
+/* الترحيب: أول ما الصفحة تفتح من الإعلان يظهر فورًا، وعلى الموبايل صورة الخلفية الصغيرة (١٠٠ ك بدل ٣٠٠) */
+.welcome.now{animation:none}
+@media (max-width:900px){.welcome{background-image:linear-gradient(rgba(0,0,0,.78),rgba(0,0,0,.78)),url(../img/sm/royal-doors.webp)}}
+/* صفحة الإعلانات على شاشات ≤٣٦٠: اليوم والساعة جنب بعض كانوا بيتقصّوا («mm/dd/yy»، «07:00 P») */
+@media (max-width:360px){body.app .evb .row2{grid-template-columns:1fr}}
