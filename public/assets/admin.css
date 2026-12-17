@@ -23,7 +23,7 @@ textarea.inp{min-height:84px;resize:vertical;font-size:15px}
 .login h1{font-family:var(--f-display);font-weight:700;font-size:26px;line-height:1.6}
 
 /* top bar */
-.bar{position:sticky;top:0;z-index:5;background:rgba(6,16,13,.85);backdrop-filter:blur(12px);border-bottom:1px solid rgba(217,181,107,.12)}
+.bar{position:sticky;top:0;z-index:5;background:rgba(6,16,13,.85);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-bottom:1px solid rgba(217,181,107,.12)}
 .bar .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:10px}
 .bar .t{font-family:var(--f-label);color:var(--muted);font-size:14px}
 
