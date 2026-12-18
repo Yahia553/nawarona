@@ -529,6 +529,10 @@
   // --- الخطوة ٣: الدفع وصورة التحويل ---
   // الصورة بتترفع بمفتاح لوحة أول دعوة، والطلب بيستنى مراجعة الأدمن («تم الدفع») عشان يتفعّل
   let paying = null;
+  // دوسة «ادفعوا بإنستاباي» = بدأوا يدفعوا (AddPaymentInfo). نفس الـ eventID بتاع صورة التحويل، فالطلب بيتحسب مرة واحدة
+  $('#pay-link').addEventListener('click', () => {
+    if (paying) track('AddPaymentInfo', { value: paying.total, currency: 'EGP', content_name: 'instapay' }, `pay-${paying.code}`);
+  });
   function showDone(j) {
     $('#pay-ip').textContent = CONFIG.instapay; $('#pay-vf').textContent = CONFIG.vfcash;
     $('#pay-amount').textContent = `${ar(j ? j.total : total())} ج`;
@@ -586,7 +590,7 @@
       say('بنجهّز الصورة…');
       const r = await sendReceipt(await shrinkImage(f), p => say(`بنرفع… ${ar(Math.round(p * 100))}٪`));
       // Purchase بيتبعت من السيرفر بس لما الأدمن يأكّد الدفع. هنا AddPaymentInfo، والسيرفر بيبعت نفس الـ eventID
-      track('AddPaymentInfo', { value: paying.total, currency: 'EGP' }, `pay-${paying.code}`);
+      track('AddPaymentInfo', { value: paying.total, currency: 'EGP', content_name: 'receipt' }, `pay-${paying.code}`);
       showReview();
     } catch (er) { say(er.message); inp.disabled = false; inp.value = ''; }
   });

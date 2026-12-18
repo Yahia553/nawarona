@@ -1,11 +1,11 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { BUNDLES, ADDON_PER_INVITATION, orderTotal } from '../pricing';
 import { validateOrder, validateRsvp } from '../lib/validate';
 import { baseSlug, pickSlug } from '../lib/slug';
 import { keyHash, previewToken, randomInt, randomToken, ulid } from '../lib/crypto';
 import { allow, clientIp } from '../lib/ratelimit';
 import { effectiveStatus } from '../db';
-import { cleanAttribution, sendCapi, userFromOrder } from '../lib/meta';
+import { cleanAttribution, parseAttribution, sendCapi, userFromOrder } from '../lib/meta';
 import { notifyOrder } from '../lib/push';
 
 export const api = new Hono<{ Bindings: Env }>();
@@ -101,7 +101,9 @@ api.post('/ev', async c => {
   const origin = new URL(c.req.url).origin;
   if (c.req.header('origin') !== origin) return fail('مش مسموح', 403);
   const b = await readJson(c.req.raw);
-  if (!b || !BROWSER_EVENTS.has(b.name) || typeof b.id !== 'string' || !/^[\w-]{6,80}$/.test(b.id)) return fail('الحدث مش مفهوم');
+  if (!b || typeof b.id !== 'string' || !/^[\w-]{6,80}$/.test(b.id)) return fail('الحدث مش مفهوم');
+  if (b.name === 'AddPaymentInfo') return payClick(c, b);
+  if (!BROWSER_EVENTS.has(b.name)) return fail('الحدث مش مفهوم');
   if (!(await allow(c.env, c.executionCtx, { ip: clientIp(c.req.raw), scope: 'ev', limit: 120, windowMs: HOUR }))) return fail('محاولات كتير', 429);
   const custom: Record<string, string | number> = {};
   for (const [k, v] of Object.entries(b.params && typeof b.params === 'object' ? b.params : {})) {
@@ -117,6 +119,26 @@ api.post('/ev', async c => {
   }]));
   return c.body(null, 204);
 });
+
+/** دوسة «ادفعوا بإنستاباي»: AddPaymentInfo بنفس event_id بتاع صورة التحويل (pay-كود الطلب)، فميتا بتعدّها مرة واحدة للطلب.
+ * المبلغ وبيانات الإعلان من الطلب نفسه في الداتابيز، مش من المتصفح، والطلب لازم يكون لسه مستني الدفع */
+async function payClick(c: Context<{ Bindings: Env }>, b: any) {
+  const m = /^pay-(Z-\d{4,6})$/.exec(b.id);
+  if (!m) return fail('الحدث مش مفهوم');
+  if (!(await allow(c.env, c.executionCtx, { ip: clientIp(c.req.raw), scope: 'ev-pay', limit: 20, windowMs: HOUR }))) return fail('محاولات كتير', 429);
+  const o = await c.env.DB.prepare("SELECT id, code, total, contact_phone, attribution FROM orders WHERE code = ? AND status = 'pending'").bind(m[1])
+    .first<{ id: string; code: string; total: number; contact_phone: string; attribution: string | null }>();
+  if (!o) return c.body(null, 204);
+  const origin = new URL(c.req.url).origin;
+  const a = parseAttribution(o.attribution);
+  const now = cleanAttribution({ fbc: b.fbc, fbp: b.fbp }, origin, c.req.raw) || {};
+  c.executionCtx.waitUntil(sendCapi(c.env, [{
+    event_name: 'AddPaymentInfo', event_id: `pay-${o.code}`, event_source_url: a.landing || `${origin}/start`,
+    user: { ...userFromOrder(a, o.contact_phone, o.id), ip: now.ip || a.ip, ua: now.ua || a.ua, fbc: a.fbc || now.fbc, fbp: a.fbp || now.fbp },
+    custom_data: { value: o.total, currency: 'EGP', content_name: 'instapay' },
+  }]));
+  return c.body(null, 204);
+}
 
 // ===== تأكيد الحضور =====
 const RSVP_LIMIT = 10;

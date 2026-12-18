@@ -124,6 +124,21 @@ describe('Conversions API (لما الـ secrets موجودين)', () => {
     expect(e.custom_data.evil).toBeUndefined();
   });
 
+  it('دوسة إنستاباي: AddPaymentInfo بمبلغ الطلب من الداتابيز ونفس event_id بتاع صورة التحويل، والطلب المدفوع أو الغلط مبيتبعتش', async () => {
+    const j = await order({ fbc: FBC, fbp: FBP });
+    await graph(1); sent = [];
+    const r = await call('/api/ev', { method: 'POST', body: { name: 'AddPaymentInfo', id: `pay-${j.orderCode}`, params: { value: 1 } }, headers: { ...ORIGIN, 'cf-connecting-ip': '41.9.9.9' } });
+    expect(r.status).toBe(204);
+    const ev = (await graph(1))[0].body.data[0];
+    expect(ev).toMatchObject({ event_name: 'AddPaymentInfo', event_id: `pay-${j.orderCode}`, custom_data: { value: j.total, currency: 'EGP', content_name: 'instapay' } });
+    expect(ev.user_data).toMatchObject({ fbc: FBC, fbp: FBP, client_ip_address: '41.9.9.9' });
+    sent = [];
+    expect((await call('/api/ev', { method: 'POST', body: { name: 'AddPaymentInfo', id: 'pay-Z-0000' }, headers: ORIGIN })).status).toBe(204);
+    expect((await call('/api/ev', { method: 'POST', body: { name: 'AddPaymentInfo', id: 'pay-whatever' }, headers: ORIGIN })).status).toBe(400);
+    await new Promise(r => setTimeout(r, 100));
+    expect(sent).toHaveLength(0);
+  });
+
   it('META_TEST_CODE بيروح مع الأحداث عشان تظهر في Test Events', async () => {
     (env as any).META_TEST_CODE = 'TEST123';
     expect((await capiPayload(env, [{ event_name: 'PageView', event_id: 'x' }])).test_event_code).toBe('TEST123');

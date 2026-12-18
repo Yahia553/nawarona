@@ -32,8 +32,8 @@
   // على الدومين الحقيقي بس: التجارب على localhost كانت بتتحسب طلبات ودفع حقيقي وبتلخبط تعلّم الإعلانات
   if (!/(^|\.)nawarona\.com$/.test(location.hostname)) return;
   const STANDARD = new Set(['PageView', 'ViewContent', 'InitiateCheckout', 'AddPaymentInfo', 'Lead', 'Contact', 'Purchase']);
-  // دول بس اللي المتصفح بيبعتهم للسيرفر. Lead و AddPaymentInfo السيرفر بيبعتهم لوحده من الطلب وصورة التحويل
-  const MIRROR = new Set(['PageView', 'ViewContent', 'StartDesign', 'InitiateCheckout', 'Contact']);
+  // دول بس اللي المتصفح بيبعتهم للسيرفر. Lead السيرفر بيبعته لوحده مع الطلب. AddPaymentInfo (دوسة إنستاباي) السيرفر بياخد مبلغه من الطلب نفسه
+  const MIRROR = new Set(['PageView', 'ViewContent', 'StartDesign', 'InitiateCheckout', 'Contact', 'AddPaymentInfo']);
   const newId = name => `${name}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   let fbq = null;
   const queue = [];
