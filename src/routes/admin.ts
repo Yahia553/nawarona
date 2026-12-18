@@ -10,10 +10,12 @@ import { normalizePhone } from '../lib/validate';
 import { HTML_HEADERS, page } from '../lib/html';
 import { activateOrder, effectiveStatus, receiptPrefix, type InvitationRow } from '../db';
 import { payUrl } from './pay';
+import { parseAttribution, sendCapi, sourceOf, userFromOrder } from '../lib/meta';
 
 type OrderRow = {
   id: string; code: string; package: number; addon: number; total: number; status: 'pending' | 'paid' | 'cancelled';
   contact_phone: string; created_at: number; paid_at: number | null; admin_note: string | null; receipt_at: number | null;
+  attribution: string | null;
 };
 
 // ===== الصفحة =====
@@ -96,6 +98,8 @@ adminApi.get('/orders', async c => {
   if (status === 'pending' || status === 'paid' || status === 'cancelled') { where.push('status = ?'); args.push(status); }
   // رفعوا صورة التحويل ومستنيين المراجعة
   if (status === 'review') where.push("status = 'pending' AND receipt_at IS NOT NULL");
+  // «صمّم ومدفعش»: عملوا الطلب بالرقم وما رفعوش صورة تحويل
+  if (status === 'unpaid') where.push("status = 'pending' AND receipt_at IS NULL");
   if (q) {
     const code = asCode(q), phone = normalizePhone(q);
     if (!code && !phone) return c.json({ orders: [], next: null });
@@ -111,8 +115,20 @@ adminApi.get('/orders', async c => {
     ? (await db.prepare(`SELECT order_id, slug, occasion, groom, bride FROM invitations WHERE order_id IN (${list.map(() => '?').join(',')}) ORDER BY created_at, slug`)
       .bind(...list.map(o => o.id)).all<{ order_id: string; slug: string; occasion: string; groom: string; bride: string }>()).results
     : [];
+  const origin = new URL(c.req.url).origin;
   return c.json({
-    orders: list.map(o => ({ ...orderOut(o), invitations: invs.filter(i => i.order_id === o.id).map(({ order_id, ...i }) => i) })),
+    // للي ما دفعوش: لينك المعاينة ولينك الدفع، عشان زرار الواتساب في القايمة يبعت الرسالة جاهزة
+    orders: await Promise.all(list.map(async o => {
+      const unpaid = o.status === 'pending' && !o.receipt_at;
+      return {
+        ...orderOut(o),
+        invitations: await Promise.all(invs.filter(i => i.order_id === o.id).map(async ({ order_id, ...i }) => ({
+          ...i, ...(unpaid ? { previewUrl: `${origin}/${i.slug}?preview=${await previewToken(c.env.SESSION_SECRET, i.slug)}` } : {}),
+        }))),
+        ...(unpaid ? { payUrl: await payUrl(c.env, origin, o) } : {}),
+      };
+    })),
+    instapay: c.env.INSTAPAY, instapayLink: c.env.INSTAPAY_LINK || null,
     next: more ? list[list.length - 1].created_at : null,
   });
 });
@@ -120,7 +136,14 @@ adminApi.get('/orders', async c => {
 const orderOut = (o: OrderRow) => ({
   code: o.code, status: o.status, package: o.package, addon: !!o.addon, total: o.total, contact_phone: o.contact_phone,
   created_at: o.created_at, paid_at: o.paid_at, admin_note: o.admin_note || '', receipt_at: o.receipt_at,
+  source: sourceOf(parseAttribution(o.attribution)),
 });
+
+/** تفاصيل المصدر في صفحة الطلب (من غير IP ولا المتصفح) */
+function attributionOut(s: string | null) {
+  const { ip, ua, fbp, ...a } = parseAttribution(s);
+  return { ...a, fbclid: a.fbclid ? 'موجود' : undefined, fbc: a.fbc ? 'موجود' : undefined };
+}
 
 const getOrder = (db: D1Database, code: string) => db.prepare('SELECT * FROM orders WHERE code = ?').bind(code).first<OrderRow>();
 
@@ -140,7 +163,7 @@ async function orderDetail(c: { env: Env; req: { url: string } }, o: OrderRow) {
   const receipt = (await c.env.MEDIA.list({ prefix: receiptPrefix(o.id), limit: 1 })).objects.length > 0;
   return {
     // لسه ما دفعوش: لينك الدفع اللي بيتبعت في رسالة التذكير
-    order: { ...orderOut(o), receipt, payUrl: o.status === 'pending' ? await payUrl(c.env, origin, o) : null, instapay: c.env.INSTAPAY, instapayLink: c.env.INSTAPAY_LINK || null },
+    order: { ...orderOut(o), attribution: attributionOut(o.attribution), receipt, payUrl: o.status === 'pending' ? await payUrl(c.env, origin, o) : null, instapay: c.env.INSTAPAY, instapayLink: c.env.INSTAPAY_LINK || null },
     invitations: await Promise.all(invs.map(async i => {
       const s = stats.find(x => x.invitation_id === i.id);
       return {
@@ -165,6 +188,14 @@ adminApi.post('/orders/:code/paid', async c => {
   if (!o) return fail('الطلب مش موجود', 404);
   if (o.status !== 'pending') return fail(o.status === 'paid' ? 'الطلب ده متفعّل خلاص' : 'الطلب ده ملغي', 409);
   await activateOrder(db, o.id);
+  // Purchase من السيرفر بس، بالمبلغ الفعلي و fbc/fbp و IP والمتصفح اللي اتحفظوا مع الطلب (مش بتوع الأدمن)
+  const a = parseAttribution(o.attribution);
+  const n = (await db.prepare('SELECT COUNT(*) AS n FROM invitations WHERE order_id = ?').bind(o.id).first<{ n: number }>())?.n || 1;
+  c.executionCtx.waitUntil(sendCapi(c.env, [{
+    event_name: 'Purchase', event_id: `paid-${o.code}`, event_source_url: a.landing || `${new URL(c.req.url).origin}/start`,
+    user: userFromOrder(a, o.contact_phone, o.id),
+    custom_data: { value: o.total, currency: 'EGP', num_items: n, content_type: 'product', order_id: o.code },
+  }]));
   return c.json(await orderDetail(c, (await getOrder(db, o.code))!));
 });
 

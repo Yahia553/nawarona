@@ -10,7 +10,13 @@
   // لمسة اهتزاز خفيفة مع الاختيارات زي الأبلكيشن (أندرويد بس، والآيفون بيتجاهلها)
   const buzz = () => { if (APP && navigator.vibrate && navigator.userActivation?.hasBeenActive) try { navigator.vibrate(8); } catch (e) {} };
   let ready = false, viewed = false;
-  const viewTpl = id => { if (!ready || viewed) return; viewed = true; track('ViewContent', { content_name: id, content_type: 'product' }); };
+  // على /start الـ ViewContent بيتبعت أول ما الصفحة تفتح (تحت)، وعلى الرئيسية أول ما يشوفوا قالب
+  const viewTpl = id => { if (APP || !ready || viewed) return; viewed = true; track('ViewContent', { content_name: id, content_type: 'product' }); };
+  // StartDesign: اختاروا المناسبة والقالب وعدّوا الخطوة ٢. مرة واحدة في الجلسة
+  const startDesign = () => {
+    try { if (sessionStorage.getItem('nw-sd')) return; sessionStorage.setItem('nw-sd', '1'); } catch (e) {}
+    track('StartDesign', { content_name: `${S.occ}/${S.tpl}`, content_type: 'product' });
+  };
 
   // تاريخ بعد n يوم (YYYY-MM-DD)
   const dayPlus = n => { const d = new Date(Date.now() + n * 864e5); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
@@ -258,7 +264,9 @@
     if (S.step === 6) return openOrder();
     const errs = stepErrors(S, S.step);
     if (errs.length) { showErrors(errs); return; }
-    S.started = true; buzz(); goStep(S.step + 1);
+    S.started = true; buzz();
+    if (S.step === 2) startDesign();
+    goStep(S.step + 1);
   });
   $('#wz-back').addEventListener('click', () => goStep(S.step - 1));
 
@@ -572,7 +580,8 @@
     try {
       say('بنجهّز الصورة…');
       const r = await sendReceipt(await shrinkImage(f), p => say(`بنرفع… ${ar(Math.round(p * 100))}٪`));
-      track('Purchase', { value: paying.total, currency: 'EGP', num_items: S.items.length }, `paid-${paying.code}`);
+      // Purchase بيتبعت من السيرفر بس لما الأدمن يأكّد الدفع. هنا AddPaymentInfo، والسيرفر بيبعت نفس الـ eventID
+      track('AddPaymentInfo', { value: paying.total, currency: 'EGP' }, `pay-${paying.code}`);
       showReview();
     } catch (er) { say(er.message); inp.disabled = false; inp.value = ''; }
   });
@@ -589,7 +598,7 @@
   async function submitOrder() {
     const err = $('#ord-err'), btn = $('#submit-order'), phone = $('#f-phone').value.trim();
     err.hidden = true;
-    if (!/^[+\d\s٠-٩()-]{10,20}$/.test(phone)) { err.textContent = 'اكتبوا رقم موبايل مصري صحيح'; err.hidden = false; $('#f-phone').focus(); return; }
+    if (!/^[+\d\s٠-٩()-]{10,20}$/.test(phone)) { err.textContent = 'اكتبوا رقم واتساب مصري صحيح'; err.hidden = false; $('#f-phone').focus(); return; }
     save();
     const invitations = S.items.map(d => {
       const v = inviteOf(d);
@@ -597,7 +606,7 @@
     });
     btn.disabled = true; btn.textContent = 'ثانية واحدة…';
     try {
-      const res = await fetch('api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ package: pkg(), addon: !!S.addon, contact_phone: phone, invitations }) });
+      const res = await fetch('api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ package: pkg(), addon: !!S.addon, contact_phone: phone, invitations, attribution: window.nwAttr ? window.nwAttr() : null }) });
       const j = await res.json().catch(() => null);
       if (res.ok && j && j.orderCode) { remember(j); showDone(j); track('Lead', { value: j.total, currency: 'EGP', num_items: j.invitations.length }, `order-${j.orderCode}`); }
       else if (res.status < 500 && j && j.error) { err.textContent = j.error; err.hidden = false; }
@@ -653,6 +662,8 @@
   });
   // أول فتحة من الإعلان: الترحيب يظهر على طول من غير fade، عشان المصمم ما يبانش وراه لحظة
   if (APP && !S.started) { history.replaceState({ nw: 'welcome' }, ''); welcome.classList.add('now'); showWelcome(); setTimeout(() => welcome.classList.remove('now'), 600); }
+  // صفحة الإعلانات: ViewContent أول ما تفتح (PageView بيتبعت من pixel.js)
+  if (APP) track('ViewContent', { content_name: 'start', content_type: 'product' });
 
   // تذكير: عملوا طلب من الجهاز ده (آخر ٣٠ يوم) وما دفعوش لسه؟ كارت بيوديهم لصفحة الدفع في لوحتهم على طول
   (async () => {

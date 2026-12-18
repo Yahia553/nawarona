@@ -219,6 +219,7 @@ window.Nawarona = (() => {
       ${divider(tpl)}
       <p class="end foil rv">${nx ? 'في انتظاركم' : 'شكرًا لحضوركم'}</p>
       <p class="endn rv" style="--d:.15s">${esc(g)} و ${esc(b)}</p>
+      ${data.slug ? `<a class="mk" href="/start?utm_source=invite&amp;utm_medium=footer&amp;utm_campaign=${encodeURIComponent(data.slug)}" target="_blank" rel="noopener">اعملوا دعوتكم من نوّرونا</a>` : ''}
       <p class="foot">نورونا · دعوات أفراح رقمية</p>
     </section>`;
   }

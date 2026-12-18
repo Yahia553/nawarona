@@ -68,7 +68,7 @@
       <section class="list-col card" aria-label="الطلبات">
         <div class="tools">
           <input class="inp" id="q" type="search" placeholder="دوّر برقم الطلب أو الموبايل" autocomplete="off">
-          <div class="chips" id="chips">${[['', 'الكل'], ['review', 'راجع التحويل'], ['pending', 'مستني الدفع'], ['paid', 'اتدفع'], ['cancelled', 'ملغي']].map(([k, n]) => `<button type="button" class="chipb" data-st="${k}" aria-pressed="${S.status === k}">${n}</button>`).join('')}</div>
+          <div class="chips" id="chips">${[['', 'الكل'], ['review', 'راجع التحويل'], ['unpaid', 'صمّم ومدفعش'], ['paid', 'اتدفع'], ['cancelled', 'ملغي']].map(([k, n]) => `<button type="button" class="chipb" data-st="${k}" aria-pressed="${S.status === k}">${n}</button>`).join('')}</div>
         </div>
         <ul class="olist" id="olist"></ul>
         <button class="btn btn-ghost sm" id="more" type="button" hidden style="margin-top:10px">اعرض أكتر</button>
@@ -92,18 +92,22 @@
     if (more && S.next) p.set('before', S.next);
     try {
       const j = await api('/orders?' + p);
-      S.orders = more ? S.orders.concat(j.orders) : j.orders; S.next = j.next;
+      S.orders = more ? S.orders.concat(j.orders) : j.orders; S.next = j.next; S.pay = { instapay: j.instapay, instapayLink: j.instapayLink };
       renderList();
     } catch (e) { if (e.message !== 'auth') toast(e.message); }
   }
 
+  // «صمّم ومدفعش»: الطلبات اللي لسه ما رفعتش صورة تحويل بيبقى جنبها لينك المعاينة وزرار واتساب برسالة جاهزة
+  const unpaidActs = o => o.payUrl ? `<div class="racts">${o.invitations.filter(i => i.previewUrl).map(i => `<a class="btn btn-ghost sm" href="${esc(i.previewUrl)}" target="_blank" rel="noopener">معاينة${o.invitations.length > 1 ? ' ' + esc(OCC[i.occasion] || '') : ''}</a>`).join('')}
+      <a class="btn btn-gold sm" href="https://wa.me/${esc(waNumber(o.contact_phone))}?text=${encodeURIComponent(remindMessage({ ...o, ...S.pay }, o.invitations))}" target="_blank" rel="noopener">واتساب</a></div>` : '';
   function renderList() {
     $('#olist').innerHTML = S.orders.length ? S.orders.map(o => `<li><button type="button" data-code="${esc(o.code)}" aria-current="${o.code === S.code}">
       <span><span class="code">${esc(o.code)}</span> <span class="st ${esc(stOf(o)[0])}">${esc(stOf(o)[1])}</span></span>
       <span class="amt">${ar(o.total)} ج</span>
-      <span class="sub">${esc(o.invitations.map(i => `${OCC[i.occasion] || ''} ${i.groom} و${i.bride}`).join(' · '))}</span>
+      <span class="sub">${esc(o.invitations.map(i => `${OCC[i.occasion] || ''} ${i.groom} و${i.bride}`).join('، '))}</span>
       <span class="sub ltr" style="text-align:right">${esc(o.contact_phone)} — ${when(o.created_at)}</span>
-    </button></li>`).join('') : `<li class="empty">${S.q ? 'مفيش طلب بالرقم ده' : 'مفيش طلبات'}</li>`;
+      <span class="src" title="مصدر الزيارة (UTM)">${esc(o.source || 'مباشر')}</span>
+    </button>${unpaidActs(o)}</li>`).join('') : `<li class="empty">${S.q ? 'مفيش طلب بالرقم ده' : 'مفيش طلبات'}</li>`;
     $('#more').hidden = !S.next;
   }
 
@@ -122,16 +126,21 @@
   }
 
   // تذكير بالدفع: للي عملوا طلب وما رفعوش صورة التحويل. اللينك بيفتح صفحة دفع للطلب ده بس
-  function remindMessage(d) {
-    const o = d.order, who = d.invitations.map(i => `${i.groom} و${i.bride}`).join(' · ');
+  function remindMessage(o, invs) {
+    const who = invs.map(i => `${i.groom} و${i.bride}`).join('، ');
+    const previews = invs.filter(i => i.previewUrl).map(i => (invs.length > 1 ? `${OCC[i.occasion] || ''}: ` : '') + i.previewUrl);
     return [
       `أهلًا 🤍 دعوتكم «${who}» على نورونا جاهزة ومستنية الدفع بس.`, '',
+      ...(previews.length ? ['شوفوها تاني من هنا:', ...previews, ''] : []),
       `حوّلوا ${ar(o.total)} جنيه إنستاباي على الرقم ده: ${o.instapay}`,
       ...(o.instapayLink ? [`أو افتحوا إنستاباي على طول من هنا: ${o.instapayLink}`] : []), '',
       'وبعد التحويل ارفعوا صورة التحويل من اللينك ده، وهنراجعها ونفعّل الدعوة ونبعتلكم لينكها:', o.payUrl,
     ].join('\n');
   }
 
+  // تفاصيل UTM والإعلان تحت المصدر
+  const SRC_KEYS = [['utm_source', 'source'], ['utm_medium', 'medium'], ['utm_campaign', 'campaign'], ['utm_content', 'content'], ['utm_term', 'term'], ['fbclid', 'ضغطة إعلان ميتا'], ['ref', 'جه من']];
+  const srcDetail = a => { const parts = SRC_KEYS.filter(([k]) => a && a[k]).map(([k, n]) => `${n}: ${a[k]}`); return parts.length ? `<br><small class="muted ltr" style="display:block;text-align:right">${esc(parts.join(' | '))}</small>` : ''; };
   function renderDetail() {
     const { order: o, invitations: invs } = S.detail;
     const active = invs.some(i => i.status === 'active');
@@ -143,6 +152,7 @@
         <dt>الإجمالي</dt><dd><strong>${ar(o.total)} ج</strong></dd>
         <dt>الموبايل</dt><dd><a class="ltr mono" href="tel:${esc(o.contact_phone)}">${esc(o.contact_phone)}</a> · <a href="https://wa.me/${esc(waNumber(o.contact_phone))}" target="_blank" rel="noopener">واتساب</a></dd>
         <dt>اتطلب</dt><dd>${when(o.created_at)}</dd>
+        <dt>المصدر</dt><dd>${esc(o.source)}${srcDetail(o.attribution)}</dd>
         ${o.paid_at ? `<dt>اتدفع</dt><dd>${when(o.paid_at)}</dd>` : ''}
       </dl>
       ${o.receipt ? `<div class="receipt"><h3>صورة التحويل${inReview(o) ? ` <small class="muted">وصلت ${when(o.receipt_at)}</small>` : ''}</h3>
@@ -157,8 +167,8 @@
       </div>
       ${o.status === 'pending' && o.payUrl && !inReview(o) ? `<div class="send"><h3>تذكير بالدفع</h3>
         <p class="muted">لسه ما رفعوش صورة التحويل. ابعتلهم الرسالة دي، واللينك اللي فيها بيفتح صفحة الدفع على طول، وبعد ما يرفعوا الصورة هتلاقيها هنا تراجعها.</p>
-        <textarea class="inp" id="rmsg" readonly>${esc(remindMessage(S.detail))}</textarea>
-        <div class="acts"><button class="btn btn-ghost sm" type="button" data-copy-el="rmsg">انسخ الرسالة</button><a class="btn btn-gold sm" target="_blank" rel="noopener" href="https://wa.me/${esc(waNumber(o.contact_phone))}?text=${encodeURIComponent(remindMessage(S.detail))}">ابعت التذكير واتساب</a></div>
+        <textarea class="inp" id="rmsg" readonly>${esc(remindMessage(o, invs))}</textarea>
+        <div class="acts"><button class="btn btn-ghost sm" type="button" data-copy-el="rmsg">انسخ الرسالة</button><a class="btn btn-gold sm" target="_blank" rel="noopener" href="https://wa.me/${esc(waNumber(o.contact_phone))}?text=${encodeURIComponent(remindMessage(o, invs))}">ابعت التذكير واتساب</a></div>
       </div>` : ''}
       ${active ? `<div class="send"><h3>ابعت اللينكات للعرسان</h3>
         <textarea class="inp" id="cmsg" readonly>${esc(coupleMessage(S.detail))}</textarea>
@@ -200,7 +210,7 @@
     const tile = (cls, label, value, sub, attrs = '') => `<${attrs ? 'button type="button"' : 'div'} class="stat ${cls}" ${attrs}><small>${label}</small><b>${value}</b>${sub ? `<span>${sub}</span>` : ''}</${attrs ? 'button' : 'div'}>`;
     $('#stats').innerHTML = [
       tile(s.review ? 'hot' : '', 'صور تحويل مستنياك', ar(s.review), s.review ? 'دوس وراجعها' : 'مفيش حاجة مستنياك', 'data-show="review"'),
-      tile('', 'مستني الدفع', ar(s.pending - s.review), s.pending - s.review ? 'دوس عشان تبعتلهم تذكير' : 'مفيش', 'data-show="pending"'),
+      tile('', 'صمّم ومدفعش', ar(s.pending - s.review), s.pending - s.review ? 'دوس وابعتلهم واتساب' : 'مفيش', 'data-show="unpaid"'),
       tile('', 'إيرادات الشهر ده', `${ar(s.revenue_month)} ج`, `الإجمالي من الأول ${ar(s.revenue_all)} ج`),
       tile('', 'اتدفع الشهر ده', ar(s.paid_month), `من ${orders(s.orders_month)} جم الشهر ده`),
       tile('', 'دعوات شغالة دلوقتي', ar(s.active), ''),

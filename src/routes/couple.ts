@@ -8,6 +8,7 @@ import { validateEvents, validateNames, validateNotes, validateProgram, validate
 import { isOccasion, isTemplate } from '../occasions';
 import { HTML_HEADERS, page } from '../lib/html';
 import { effectiveStatus, expiryFor, getInvitation, publicInvite, receiptPrefix, type InvitationRow } from '../db';
+import { parseAttribution, sendCapi, userFromOrder } from '../lib/meta';
 import { MB, MEDIA_RULES, isMediaKind, photosFull, removeMedia, sniff, storeMedia } from './media';
 
 type C = Context<{ Bindings: Env }>;
@@ -178,6 +179,17 @@ export async function acceptReceipt(c: C, o: { id: string; status: string }): Pr
   if (have >= RECEIPTS_PER_ORDER) return fail('وصلنا صور كتير للطلب ده. لو فيه مشكلة كلّمونا واتساب', 429);
   await c.env.MEDIA.put(`${receiptPrefix(o.id)}${ulid()}.${t.ext}`, buf, { httpMetadata: { contentType: t.mime } });
   await c.env.DB.prepare("UPDATE orders SET receipt_at = ? WHERE id = ? AND status = 'pending'").bind(Date.now(), o.id).run();
+  // AddPaymentInfo لميتا. المتصفح بيبعت نفس event_id (pay-كود الطلب)، ولو اترفعت كذا صورة ميتا بتحسبها مرة
+  const ord = await c.env.DB.prepare('SELECT code, total, contact_phone, attribution FROM orders WHERE id = ?').bind(o.id)
+    .first<{ code: string; total: number; contact_phone: string; attribution: string | null }>();
+  if (ord) {
+    const a = parseAttribution(ord.attribution);
+    c.executionCtx.waitUntil(sendCapi(c.env, [{
+      event_name: 'AddPaymentInfo', event_id: `pay-${ord.code}`, event_source_url: a.landing || `${new URL(c.req.url).origin}/start`,
+      user: { ...userFromOrder(a, ord.contact_phone, o.id), ip: c.req.header('cf-connecting-ip') || a.ip, ua: c.req.header('user-agent') || a.ua },
+      custom_data: { value: ord.total, currency: 'EGP' },
+    }]));
+  }
   return null;
 }
 

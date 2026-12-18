@@ -320,3 +320,6 @@
 .iv-lb .ivb{position:absolute;top:calc(14px + env(safe-area-inset-top,0px));left:14px}
 @keyframes lbin{from{opacity:0}to{opacity:1}}
 .iv .iv-lb .ivb{background:rgba(255,255,255,.18);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.3)}
+/* آخر الدعوة الحقيقية (مش المعاينة): لينك لصفحة الإعلانات عليه utm_source=invite */
+.s-end .mk{display:inline-block;margin-top:26px;padding:9px 18px;border-radius:99px;border:1px solid currentColor;color:inherit;font-size:13px;text-decoration:none;opacity:.75}
+.s-end .mk:hover,.s-end .mk:focus-visible{opacity:1}

@@ -5,8 +5,10 @@ import { baseSlug, pickSlug } from '../lib/slug';
 import { keyHash, previewToken, randomInt, randomToken, ulid } from '../lib/crypto';
 import { allow, clientIp } from '../lib/ratelimit';
 import { effectiveStatus } from '../db';
+import { cleanAttribution, sendCapi, userFromOrder } from '../lib/meta';
 
 export const api = new Hono<{ Bindings: Env }>();
+const HOUR = 36e5;
 
 const MAX_BODY = 64 * 1024;
 export async function readJson(req: Request): Promise<any> {
@@ -21,7 +23,7 @@ export const fail = (error: string, status: 400 | 401 | 403 | 404 | 409 | 413 | 
   new Response(JSON.stringify({ error }), { status, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
 
 api.get('/config', c => c.json(
-  { bundles: BUNDLES, addon: ADDON_PER_INVITATION, instapay: c.env.INSTAPAY, vfcash: c.env.VFCASH, whatsapp: c.env.WHATSAPP, domain: c.env.PUBLIC_DOMAIN },
+  { bundles: BUNDLES, addon: ADDON_PER_INVITATION, instapay: c.env.INSTAPAY, vfcash: c.env.VFCASH, whatsapp: c.env.WHATSAPP, domain: c.env.PUBLIC_DOMAIN, pixel: c.env.META_PIXEL_ID || null },
   200, { 'Cache-Control': 'public, max-age=300' },
 ));
 
@@ -32,6 +34,8 @@ api.post('/orders', async c => {
   const v = validateOrder(body);
   if (!v.ok) return fail(v.error);
   const order = v.value, now = Date.now(), db = c.env.DB;
+  // بيانات الإعلان (fbclid/fbc/fbp/UTM) من المتصفح + IP والمتصفح من الطلب نفسه
+  const attr = cleanAttribution(body.attribution, new URL(c.req.url).origin, c.req.raw);
 
   // الـ slugs: كل الأسامي المشابهة الموجودة في query واحدة
   const bases = [...new Set(order.invitations.map(i => baseSlug(i.groom, i.bride)))];
@@ -59,8 +63,8 @@ api.post('/orders', async c => {
     const code = `Z-${attempt < 4 ? 1000 + randomInt(9000) : 100000 + randomInt(900000)}`;
     try {
       await db.batch([
-        db.prepare('INSERT INTO orders (id, code, package, addon, total, status, contact_phone, created_at) VALUES (?, ?, ?, ?, ?, \'pending\', ?, ?)')
-          .bind(orderId, code, order.package, order.addon ? 1 : 0, total, order.contact_phone, now),
+        db.prepare('INSERT INTO orders (id, code, package, addon, total, status, contact_phone, created_at, attribution) VALUES (?, ?, ?, ?, ?, \'pending\', ?, ?, ?)')
+          .bind(orderId, code, order.package, order.addon ? 1 : 0, total, order.contact_phone, now, attr ? JSON.stringify(attr) : null),
         ...stmts,
       ]);
       const invitations = await Promise.all(made.map(async m => ({
@@ -68,6 +72,12 @@ api.post('/orders', async c => {
         previewUrl: `${origin}/${m.slug}?preview=${await previewToken(c.env.SESSION_SECRET, m.slug)}`,
         dashboardUrl: `${origin}/d/${m.slug}?k=${m.key}`,
       })));
+      // Lead: نفس event_id اللي المتصفح بيبعته (order-كود الطلب)
+      c.executionCtx.waitUntil(sendCapi(c.env, [{
+        event_name: 'Lead', event_id: `order-${code}`, event_source_url: attr?.landing || `${origin}/start`,
+        user: userFromOrder(attr || {}, order.contact_phone, orderId),
+        custom_data: { value: total, currency: 'EGP', num_items: order.invitations.length },
+      }]));
       return c.json({ orderCode: code, total, invitations }, 201);
     } catch (e) {
       const msg = String((e as Error)?.message || e);
@@ -79,8 +89,35 @@ api.post('/orders', async c => {
   return fail('حصلت مشكلة، جرّبوا تاني', 500);
 });
 
+// ===== أحداث المتصفح لميتا (Conversions API) =====
+// البيكسل بيبعت الحدث من المتصفح، وده بيبعت نفسه من السيرفر بنفس event_id. أحداث الفلوس (Lead و AddPaymentInfo و Purchase)
+// مش هنا: بتتبعت من السيرفر في مكانها (الطلب، صورة التحويل، تأكيد الأدمن) عشان محدش يقدر يزوّرها
+const BROWSER_EVENTS = new Set(['PageView', 'ViewContent', 'StartDesign', 'InitiateCheckout', 'Contact']);
+const EVENT_PARAMS = new Set(['value', 'currency', 'content_name', 'content_type', 'num_items']);
+
+api.post('/ev', async c => {
+  const origin = new URL(c.req.url).origin;
+  if (c.req.header('origin') !== origin) return fail('مش مسموح', 403);
+  const b = await readJson(c.req.raw);
+  if (!b || !BROWSER_EVENTS.has(b.name) || typeof b.id !== 'string' || !/^[\w-]{6,80}$/.test(b.id)) return fail('الحدث مش مفهوم');
+  if (!(await allow(c.env, c.executionCtx, { ip: clientIp(c.req.raw), scope: 'ev', limit: 120, windowMs: HOUR }))) return fail('محاولات كتير', 429);
+  const custom: Record<string, string | number> = {};
+  for (const [k, v] of Object.entries(b.params && typeof b.params === 'object' ? b.params : {})) {
+    if (!EVENT_PARAMS.has(k)) continue;
+    if (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 1e6) custom[k] = v;
+    else if (typeof v === 'string' && v.length <= 60) custom[k] = v;
+  }
+  const a = cleanAttribution({ fbc: b.fbc, fbp: b.fbp, landing: b.url }, origin, c.req.raw) || {};
+  c.executionCtx.waitUntil(sendCapi(c.env, [{
+    event_name: b.name, event_id: b.id, event_source_url: a.landing || origin + '/',
+    user: { ip: a.ip, ua: a.ua, fbc: a.fbc, fbp: a.fbp },
+    ...(Object.keys(custom).length ? { custom_data: custom } : {}),
+  }]));
+  return c.body(null, 204);
+});
+
 // ===== تأكيد الحضور =====
-const RSVP_LIMIT = 10, HOUR = 36e5;
+const RSVP_LIMIT = 10;
 
 api.post('/i/:slug/rsvp', async c => {
   const body = await readJson(c.req.raw);
