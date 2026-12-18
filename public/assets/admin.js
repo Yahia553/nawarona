@@ -62,7 +62,8 @@
   const S = { status: '', q: '', orders: [], next: null, code: decodeURIComponent(location.hash.slice(1)) || null, detail: null };
 
   function showPanel() {
-    app.innerHTML = `<header class="bar"><div class="wrap"><a class="logo" href="/" style="font-size:24px"><img src="/img/logo-mark.webp" alt="" width="57" height="64"><img class="word" src="/img/logo-word.webp" alt="نورونا" width="266" height="96"></a><span class="t">لوحة الأدمن</span><button class="btn btn-ghost sm" id="logout" type="button">خروج</button></div></header>
+    app.innerHTML = `<header class="bar"><div class="wrap"><a class="logo" href="/" style="font-size:24px"><img src="/img/logo-mark.webp" alt="" width="57" height="64"><img class="word" src="/img/logo-word.webp" alt="نورونا" width="266" height="96"></a><span class="t">لوحة الأدمن</span><span class="hacts"><button class="btn btn-ghost sm bell" id="bell" type="button" aria-label="الإشعارات" hidden>🔔</button><button class="btn btn-ghost sm" id="logout" type="button">خروج</button></span></div></header>
+    <section class="wrap appcard" id="appcard" hidden aria-live="polite"></section>
     <section class="wrap stats" id="stats" aria-label="أرقام سريعة"></section>
     <main class="wrap panel-grid" id="grid">
       <section class="list-col card" aria-label="الطلبات">
@@ -81,7 +82,9 @@
     $('#chips').addEventListener('click', e => { const b = e.target.closest('[data-st]'); if (!b) return; S.status = b.dataset.st; document.querySelectorAll('#chips [data-st]').forEach(x => x.setAttribute('aria-pressed', x === b)); loadOrders(); });
     $('#more').addEventListener('click', () => loadOrders(true));
     $('#olist').addEventListener('click', e => { const b = e.target.closest('[data-code]'); if (b) openOrder(b.dataset.code); });
-    loadOrders(); loadStats();
+    $('#bell').addEventListener('click', () => { P.open = !P.open; renderAppCard(); });
+    $('#appcard').addEventListener('click', onAppCard);
+    loadOrders(); loadStats(); initPush();
     if (S.code) openOrder(S.code);
   }
 
@@ -232,6 +235,94 @@
       if (row) { row.status = o.status; renderList(); }
     } catch (e) { if (e.message !== 'auth') toast(e.message); }
   }
+
+  // ===== أبلكيشن الموبايل: التثبيت والإشعارات =====
+  const P = { reg: null, sub: null, open: false, installEvt: null };
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const keyBytes = k => { const s = atob(k.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((k.length + 3) % 4)); return Uint8Array.from(s, c => c.charCodeAt(0)); };
+
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); P.installEvt = e; if ($('#appcard')) renderAppCard(); });
+  addEventListener('appinstalled', () => { P.installEvt = null; if ($('#appcard')) renderAppCard(); });
+
+  async function initPush() {
+    if ('serviceWorker' in navigator) {
+      try {
+        P.reg = await navigator.serviceWorker.register('/admin-sw.js', { scope: '/admin' });
+        if (canPush) P.sub = await P.reg.pushManager.getSubscription();
+        // الاشتراك موجود على الجهاز: بنأكده للسيرفر (لو اتمسح من هناك يرجع)
+        if (P.sub) api('/push/sub', { method: 'POST', body: P.sub.toJSON() }).catch(() => {});
+      } catch (e) { /* المتصفح مش بيدعم */ }
+    }
+    renderAppCard();
+  }
+
+  function renderAppCard() {
+    const card = $('#appcard'), bell = $('#bell');
+    if (!card) return;
+    const on = !!P.sub && Notification.permission === 'granted';
+    bell.hidden = !on; bell.setAttribute('aria-expanded', P.open);
+    let html = '';
+    if (on && P.open) {
+      html = `<p><b>الإشعارات شغالة على الجهاز ده.</b> هيوصلك إشعار مع كل حجز جديد وكل صورة تحويل مستنية التأكيد.</p>
+        <div class="acts"><button class="btn btn-gold sm" data-push="test" type="button">ابعت إشعار تجربة</button><button class="btn btn-ghost sm" data-push="off" type="button">وقّف الإشعارات هنا</button></div>`;
+    } else if (!on) {
+      const install = P.installEvt && !standalone ? '<button class="btn btn-ghost sm" data-push="install" type="button">نزّل الأبلكيشن على الموبايل</button>' : '';
+      if (isIOS && !standalone) {
+        html = `<p><b>عشان يوصلك إشعار مع كل حجز على الآيفون:</b></p>
+          <ol><li>دوس زرار المشاركة <span class="ico">⬆︎</span> تحت في سفاري</li><li>اختار «إضافة إلى الشاشة الرئيسية» (Add to Home Screen)</li><li>افتح «أدمن نورونا» من على الشاشة، وادخل، ودوس «فعّل الإشعارات»</li></ol>`;
+      } else if (!canPush) {
+        html = install ? `<p><b>نزّل لوحة الأدمن كأبلكيشن على الموبايل.</b></p><div class="acts">${install}</div>` : '';
+      } else if (Notification.permission === 'denied') {
+        html = `<p><b>الإشعارات مقفولة للموقع ده.</b> افتح إعدادات الموقع من القفل اللي جنب العنوان، وخلّي Notifications «Allow»، وبعدين ارجع هنا.</p>${install ? `<div class="acts">${install}</div>` : ''}`;
+      } else {
+        html = `<p><b>فعّل الإشعارات</b> عشان يوصلك إشعار على الموبايل مع كل حجز جديد وكل صورة تحويل مستنية التأكيد.</p>
+          <div class="acts"><button class="btn btn-gold sm" data-push="on" type="button">فعّل الإشعارات</button>${install}</div>`;
+      }
+    }
+    card.innerHTML = html; card.hidden = !html;
+  }
+
+  async function onAppCard(e) {
+    const b = e.target.closest('[data-push]');
+    if (!b) return;
+    const what = b.dataset.push;
+    b.disabled = true;
+    try {
+      if (what === 'install' && P.installEvt) { P.installEvt.prompt(); await P.installEvt.userChoice; P.installEvt = null; }
+      if (what === 'on') {
+        if (!P.reg) throw new Error('المتصفح ده مش بيدعم الإشعارات');
+        const perm = await Notification.requestPermission();
+        if (perm !== 'granted') throw new Error(perm === 'denied' ? 'الإشعارات اتقفلت. فعّلها من إعدادات الموقع' : 'لازم توافق على الإشعارات');
+        const { key } = await api('/push/key');
+        P.sub = await P.reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
+        await api('/push/sub', { method: 'POST', body: P.sub.toJSON() });
+        await api('/push/test', { method: 'POST' });
+        toast('تمام، الإشعارات اتفعّلت. بعتنالك إشعار تجربة');
+      }
+      if (what === 'test') { await api('/push/test', { method: 'POST' }); toast('اتبعت، المفروض يوصلك دلوقتي'); }
+      if (what === 'off' && P.sub) {
+        await api('/push/unsub', { method: 'POST', body: { endpoint: P.sub.endpoint } }).catch(() => {});
+        await P.sub.unsubscribe(); P.sub = null; P.open = false; toast('وقّفنا الإشعارات على الجهاز ده');
+      }
+    } catch (err) { if (err.message !== 'auth') toast(err.message || 'حصلت مشكلة'); }
+    renderAppCard();
+  }
+
+  // إشعار وصل والأبلكيشن مفتوح: نحدّث القايمة. دوسة على إشعار: نفتح الطلب بتاعه
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => {
+    if (!$('#olist')) return;
+    if (e.data?.type === 'refresh') { loadOrders(); loadStats(); }
+    if (e.data?.type === 'open') { loadOrders(); loadStats(); if (e.data.code) openOrder(e.data.code); }
+  });
+  addEventListener('hashchange', () => { const c = decodeURIComponent(location.hash.slice(1)); if (c && c !== S.code && $('#olist')) openOrder(c); });
+  // رجعت للأبلكيشن بعد شوية: الطلبات تتحدّث والرقم اللي على الأيقونة يتمسح
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || !$('#olist')) return;
+    loadOrders(); loadStats();
+    if ('clearAppBadge' in navigator) navigator.clearAppBadge().catch(() => {});
+  });
 
   api('/me').then(showPanel).catch(e => { if (e.message !== 'auth') showLogin(e.message); });
 })();

@@ -1,0 +1,19 @@
+{
+  "id": "/admin",
+  "name": "أدمن نورونا",
+  "short_name": "أدمن نورونا",
+  "description": "طلبات نورونا وإشعار مع كل حجز جديد",
+  "start_url": "/admin",
+  "scope": "/admin",
+  "display": "standalone",
+  "orientation": "portrait",
+  "dir": "rtl",
+  "lang": "ar",
+  "background_color": "#06100D",
+  "theme_color": "#06100D",
+  "icons": [
+    { "src": "/img/admin-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/img/admin-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/img/admin-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

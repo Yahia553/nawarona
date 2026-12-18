@@ -2,7 +2,8 @@
 import { hmac, safeEqual } from './crypto';
 
 export const ADMIN_COOKIE = '__Host-nawarona_admin';
-export const SESSION_MS = 12 * 36e5;
+// ٣٠ يوم: الأدمن بيستخدمها كأبلكيشن على موبايله، فمش لازم يدخل الباسورد كل شوية
+export const SESSION_MS = 30 * 24 * 36e5;
 
 export async function makeSession(secret: string, now = Date.now()) {
   const exp = now + SESSION_MS;

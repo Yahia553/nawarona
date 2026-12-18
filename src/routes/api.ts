@@ -6,6 +6,7 @@ import { keyHash, previewToken, randomInt, randomToken, ulid } from '../lib/cryp
 import { allow, clientIp } from '../lib/ratelimit';
 import { effectiveStatus } from '../db';
 import { cleanAttribution, sendCapi, userFromOrder } from '../lib/meta';
+import { notifyOrder } from '../lib/push';
 
 export const api = new Hono<{ Bindings: Env }>();
 const HOUR = 36e5;
@@ -78,6 +79,7 @@ api.post('/orders', async c => {
         user: userFromOrder(attr || {}, order.contact_phone, orderId),
         custom_data: { value: total, currency: 'EGP', num_items: order.invitations.length },
       }]));
+      c.executionCtx.waitUntil(notifyOrder(c.env, orderId, 'new'));
       return c.json({ orderCode: code, total, invitations }, 201);
     } catch (e) {
       const msg = String((e as Error)?.message || e);

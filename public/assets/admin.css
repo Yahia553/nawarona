@@ -101,3 +101,15 @@ button.stat:focus-visible{outline:2px solid var(--gold)}
 .olist .src{grid-column:1/-1;justify-self:start;font-size:11px;color:var(--gold);border:1px solid rgba(217,181,107,.3);border-radius:99px;padding:1px 9px;direction:ltr;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .olist .racts{display:flex;gap:8px;flex-wrap:wrap;padding:0 10px 12px;border-bottom:1px solid var(--line)}
 .olist li:has(.racts) button{border-bottom:0}
+
+/* أبلكيشن الموبايل: كارت التثبيت والإشعارات */
+.bar .hacts{display:flex;gap:8px;align-items:center}
+.bar .bell{min-width:40px;padding-inline:10px}
+.appcard{margin-top:14px;border:1px solid rgba(217,181,107,.35);border-radius:16px;padding:14px 16px;background:rgba(217,181,107,.07);display:flex;flex-direction:column;gap:10px;line-height:1.8}
+.appcard[hidden]{display:none}
+.appcard p{margin:0}
+.appcard ol{margin:0;padding-inline-start:20px}
+.appcard .acts{display:flex;flex-wrap:wrap;gap:8px}
+.appcard .ico{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:0 6px;font-size:13px}
+/* لما يتفتح كأبلكيشن: مسافة للنوتش */
+@media (display-mode: standalone){.bar{padding-top:env(safe-area-inset-top)}}

@@ -11,6 +11,7 @@ import { HTML_HEADERS, page } from '../lib/html';
 import { activateOrder, effectiveStatus, receiptPrefix, type InvitationRow } from '../db';
 import { payUrl } from './pay';
 import { parseAttribution, sendCapi, sourceOf, userFromOrder } from '../lib/meta';
+import { notifyAdmin, reviewCount, validSub, vapidKeys } from '../lib/push';
 
 type OrderRow = {
   id: string; code: string; package: number; addon: number; total: number; status: 'pending' | 'paid' | 'cancelled';
@@ -25,6 +26,12 @@ adminPage.get('/', () => new Response(page({
   css: ['/assets/page.css', '/assets/admin.css'],
   scripts: ['/assets/admin.js'],
   bodyClass: 'admin',
+  // أبلكيشن على الموبايل (PWA): manifest + service worker للإشعارات
+  head: `<link rel="manifest" href="/admin.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="أدمن نورونا">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">`,
   body: '<div id="app" aria-live="polite"></div>',
 }), { headers: { ...HTML_HEADERS, 'Cache-Control': 'no-store' } }));
 
@@ -56,6 +63,32 @@ adminApi.post('/logout', c => {
 });
 
 adminApi.get('/me', c => c.json({ ok: true }));
+
+// ===== إشعارات الموبايل =====
+adminApi.get('/push/key', async c => c.json({ key: (await vapidKeys(c.env.DB)).pub }));
+
+adminApi.post('/push/sub', async c => {
+  const sub = validSub(await readJson(c.req.raw), new URL(c.req.url).hostname);
+  if (!sub) return fail('الجهاز ده مش بيدعم الإشعارات');
+  const label = (c.req.header('user-agent') || '').slice(0, 200);
+  await c.env.DB.prepare(`INSERT INTO push_subs (endpoint, p256dh, auth, label, created_at) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT (endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, label = excluded.label`)
+    .bind(sub.endpoint, sub.p256dh, sub.auth, label, Date.now()).run();
+  return c.json({ ok: true });
+});
+
+adminApi.post('/push/unsub', async c => {
+  const b = await readJson(c.req.raw);
+  if (typeof b?.endpoint === 'string') await c.env.DB.prepare('DELETE FROM push_subs WHERE endpoint = ?').bind(b.endpoint).run();
+  return c.json({ ok: true });
+});
+
+adminApi.post('/push/test', async c => {
+  const n = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM push_subs').first<{ n: number }>();
+  if (!n?.n) return fail('مفيش جهاز مفعّل عليه الإشعارات');
+  await notifyAdmin(c.env, { title: 'نورونا', body: 'الإشعارات شغالة ✅ أي حجز جديد هيوصلك هنا', url: '/admin', tag: 'test', badge: await reviewCount(c.env.DB) });
+  return c.json({ ok: true, devices: n.n });
+});
 
 // ===== الأرقام اللي فوق الطلبات =====
 // «الشهر ده» من أول الشهر بتوقيت القاهرة. التلات queries بيقروا كل الصفوف، وده تمام لحد عشرات الآلاف من الطلبات
