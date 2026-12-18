@@ -129,8 +129,8 @@
       <div class="acts"><label class="btn btn-ghost sm file">رفعتوا صورة غلط؟ ارفعوا الصح<input class="vh" type="file" accept="image/*" id="receipt"></label></div>
       <p class="muted small" id="rstatus" role="status" hidden></p>`;
     const how = `إنستاباي على <b dir="ltr">${esc(p.instapay)}</b>${p.vfcash ? ` أو فودافون كاش على <b dir="ltr">${esc(p.vfcash)}</b>` : ''}`;
-    return `<p class="notebox">الدعوة لسه مستنية الدفع. حوّلوا <b>${ar(p.total)} ج</b> ${how}، وارفعوا سكرين شوت التحويل هنا، وهنراجعه ونفعّل دعوتكم.</p>
-      <div class="acts">${p.instapayLink ? `<a class="btn btn-ghost" href="${esc(p.instapayLink)}" target="_blank" rel="noopener">افتحوا إنستاباي</a>` : ''}<label class="btn btn-gold file">ارفعوا صورة التحويل<input class="vh" type="file" accept="image/*" id="receipt"></label></div>
+    return `<p class="notebox">الدعوة لسه مستنية الدفع. ${p.instapayLink ? `ادفعوا <b>${ar(p.total)} ج</b> بإنستاباي من الزرار اللي تحت (أو ${how})` : `حوّلوا <b>${ar(p.total)} ج</b> ${how}`}، وارفعوا سكرين شوت التحويل هنا، وهنراجعه ونفعّل دعوتكم.</p>
+      <div class="acts">${p.instapayLink ? `<a class="btn btn-gold" href="${esc(p.instapayLink)}" target="_blank" rel="noopener">ادفعوا ${ar(p.total)} ج بإنستاباي</a>` : ''}<label class="btn ${p.instapayLink ? 'btn-ghost' : 'btn-gold'} file">ارفعوا صورة التحويل<input class="vh" type="file" accept="image/*" id="receipt"></label></div>
       <p class="muted small" id="rstatus" role="status" hidden></p>`;
   }
   async function sendReceipt(file) {

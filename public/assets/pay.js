@@ -25,10 +25,11 @@
     const how = `إنستاباي على <b dir="ltr">${esc(d.instapay)}</b>${d.vfcash ? ` أو فودافون كاش على <b dir="ltr">${esc(d.vfcash)}</b>` : ''}`;
     shell(`<section class="card">
         <h2>دعوتكم جاهزة، فاضل الدفع بس</h2>
-        <p class="muted">حوّلوا <b>${ar(d.total)} ج</b> ${how}، وارفعوا سكرين شوت التحويل هنا. بنراجعه ونفعّل دعوتكم، ويوصلكم لينكها تبعتوه لكل المعازيم.</p>
+        <p class="muted">${d.instapayLink ? `ادفعوا <b>${ar(d.total)} ج</b> بإنستاباي من الزرار ده` : `حوّلوا <b>${ar(d.total)} ج</b> ${how}`}، وارفعوا سكرين شوت التحويل هنا. بنراجعه ونفعّل دعوتكم، ويوصلكم لينكها تبعتوه لكل المعازيم.</p>
+        ${d.instapayLink ? `<div class="acts"><a class="btn btn-gold" href="${esc(d.instapayLink)}" target="_blank" rel="noopener">ادفعوا ${ar(d.total)} ج بإنستاباي</a></div>
+        <p class="muted small">بيفتح إنستاباي على حسابنا على طول. لو ما فتحش، حوّلوا على الرقم ده:</p>` : ''}
         <div class="linkrow"><input class="inp" id="ip" readonly value="${esc(d.instapay)}" aria-label="رقم إنستاباي"><button class="btn btn-ghost sm" type="button" id="copy-ip">انسخ الرقم</button></div>
-        ${d.instapayLink ? `<div class="acts"><a class="btn btn-ghost" href="${esc(d.instapayLink)}" target="_blank" rel="noopener">افتحوا إنستاباي وحوّلوا ${ar(d.total)} ج</a></div>` : ''}
-        <div class="acts"><label class="btn btn-gold file">ارفعوا صورة التحويل<input class="vh" type="file" accept="image/*" id="receipt"></label></div>
+        <div class="acts"><label class="btn ${d.instapayLink ? 'btn-ghost' : 'btn-gold'} file">ارفعوا صورة التحويل<input class="vh" type="file" accept="image/*" id="receipt"></label></div>
         <p class="muted small" id="rstatus" role="status" hidden></p>
       </section>`, d);
     $('#copy-ip').addEventListener('click', () => copy($('#ip'), 'اتنسخ الرقم'));

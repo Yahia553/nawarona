@@ -2,7 +2,7 @@
 (() => {
   const { REDUCE, $, ar, esc, nm, TEMPLATES, OCC, OCC_ORDER, NOTE_CHIPS, toDate, parts, pad2, createInvite, slugify, shrinkImage } = window.Nawarona;
   // ===== إعدادات المشروع: غيّر الأرقام دي قبل الإطلاق =====
-  const CONFIG = { price: 299, addon: 199, instapay: '01014338347', vfcash: '', whatsapp: '201552621135', domain: 'nawarona.com' };
+  const CONFIG = { price: 299, addon: 199, instapay: '01014338347', instapayLink: 'https://ipn.eg/S/ahmed3b3al/instapay/4YxTyj', vfcash: '', whatsapp: '201552621135', domain: 'nawarona.com' };
   // أحداث بيكسل ميتا (assets/pixel.js). ViewContent مرة واحدة في الزيارة، ومش من الخطوة اللي اتحفظت من زيارة قديمة
   const track = (...a) => window.nwTrack && window.nwTrack(...a);
   // صفحة الإعلانات (/start): الزوار بيبدأوا في المصمم على طول، ومفيش هيرو
@@ -532,6 +532,11 @@
   function showDone(j) {
     $('#pay-ip').textContent = CONFIG.instapay; $('#pay-vf').textContent = CONFIG.vfcash;
     $('#pay-amount').textContent = `${ar(j ? j.total : total())} ج`;
+    // لينك إنستاباي: دوسة واحدة بتفتح الأبلكيشن على حسابنا، من غير نسخ الرقم. الرقم بيفضل تحته لو اللينك ما اشتغلش
+    const link = $('#pay-link'), hasLink = !!CONFIG.instapayLink;
+    link.hidden = !hasLink; $('#pay-link-hint').hidden = !hasLink;
+    if (hasLink) { link.href = CONFIG.instapayLink; link.textContent = `ادفعوا ${ar(j ? j.total : total())} ج بإنستاباي`; }
+    $('#pay-ip-l').textContent = hasLink ? 'أو حوّلوا على رقم إنستاباي' : 'إنستاباي';
     $('#ocode').hidden = !j; $('#ord-offline').hidden = !!j;
     $('#pay-step').hidden = false; $('#rc-step').hidden = !j; $('#wa-step').hidden = !!j; $('#paid-box').hidden = true;
     $('#rc-status').hidden = true; $('#rc-file').value = ''; $('#rc-file').disabled = false;
@@ -714,6 +719,7 @@
   fetch('api/config').then(r => r.ok ? r.json() : null).then(c => {
     if (!c || typeof c !== 'object') return;
     ['instapay', 'whatsapp', 'domain'].forEach(k => { if (typeof c[k] === 'string' && c[k]) CONFIG[k] = c[k]; });
+    if ('instapayLink' in c) CONFIG.instapayLink = typeof c.instapayLink === 'string' && /^https:\/\//.test(c.instapayLink) ? c.instapayLink : '';
     if (typeof c.vfcash === 'string') CONFIG.vfcash = c.vfcash.trim();
     if (Number.isFinite(c.addon)) CONFIG.addon = c.addon;
     if (c.bundles) [1, 2, 3].forEach(n => { if (Number.isFinite(c.bundles[n])) BUNDLE[n] = c.bundles[n]; });

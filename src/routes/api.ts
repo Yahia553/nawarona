@@ -23,7 +23,7 @@ export const fail = (error: string, status: 400 | 401 | 403 | 404 | 409 | 413 | 
   new Response(JSON.stringify({ error }), { status, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
 
 api.get('/config', c => c.json(
-  { bundles: BUNDLES, addon: ADDON_PER_INVITATION, instapay: c.env.INSTAPAY, vfcash: c.env.VFCASH, whatsapp: c.env.WHATSAPP, domain: c.env.PUBLIC_DOMAIN, pixel: c.env.META_PIXEL_ID || null },
+  { bundles: BUNDLES, addon: ADDON_PER_INVITATION, instapay: c.env.INSTAPAY, vfcash: c.env.VFCASH, whatsapp: c.env.WHATSAPP, domain: c.env.PUBLIC_DOMAIN, instapayLink: c.env.INSTAPAY_LINK || null, pixel: c.env.META_PIXEL_ID || null },
   200, { 'Cache-Control': 'public, max-age=300' },
 ));
 
