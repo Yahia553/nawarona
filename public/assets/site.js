@@ -17,6 +17,19 @@
     try { if (sessionStorage.getItem('nw-sd')) return; sessionStorage.setItem('nw-sd', '1'); } catch (e) {}
     track('StartDesign', { content_name: `${S.occ}/${S.tpl}`, content_type: 'product' });
   };
+  // قياس /start: الناس بتقف في أنهي شاشة. حدث لكل شاشة، مرة واحدة لكل جهاز، من المتصفح بس (فالعدد في Events Manager مش متكرر)
+  // الفرق بين رقم شاشة واللي بعدها = اللي خرجوا منها
+  const SCREENS = ['S0_Welcome', 'S1_Occasion', 'S2_Template', 'S3_Names', 'S4_DatePlace', 'S5_Details', 'S6_Review', 'S7_Phone', 'S8_Payment'];
+  const reached = n => {
+    if (!APP) return;
+    try {
+      const seen = JSON.parse(localStorage.getItem('nw-screens') || '[]');
+      // بدأوا قبل ما القياس يتركّب: خطواتهم الأولى مش متسجلة، فما بيتحسبوش
+      if (seen.includes(n) || (n && !seen.includes(0))) return;
+      localStorage.setItem('nw-screens', JSON.stringify([...seen, n]));
+    } catch (e) { return; }
+    track(SCREENS[n]);
+  };
 
   // تاريخ بعد n يوم (YYYY-MM-DD)
   const dayPlus = n => { const d = new Date(Date.now() + n * 864e5); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
@@ -254,6 +267,8 @@
     if (n === 2) { buildPickers(); main.reset(); loadTpl(S.tpl).then(playMain); viewTpl(S.tpl); }
     if (n >= 3) main.open(false);
     if (n === 6) renderSummary();
+    // أول goStep بيتنفّذ والصفحة بتفتح، ورا شاشة الترحيب، فما بيتحسبش
+    if (ready) reached(n);
     if (APP) appStep(n, from, o);
     else if (o.scroll !== false) {
       const top = $('#f').getBoundingClientRect().top;
@@ -422,6 +437,7 @@
     // الطلب بياخد مكان الشاشة الكاملة في history، عشان الرجوع من الطلب يرجّع للخطوة ٦ على طول
     if (reveal) { buzz(); closeGuest(true); openOrder(); return; }
     const id = tryTpl; buzz(); closeGuest(APP); selectTemplate(id);
+    if (APP) startDesign();
     if (APP) goStep(3); else toast(`اخترتوا ${tplName(id)}`);
   });
   document.querySelectorAll('[data-open-guest]').forEach(b => b.addEventListener('click', () => openGuest()));
@@ -508,6 +524,7 @@
     renderPrev();
     modal.hidden = false; document.body.style.overflow = 'hidden'; pushOv();
     showStep(APP ? 'details' : 'review');
+    reached(7);
   }
 
   // لينكات لوحة العرسان بترجع مرة واحدة بس، فبنحفظها على الجهاز كمان
@@ -617,7 +634,7 @@
     try {
       const res = await fetch('api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ package: pkg(), addon: !!S.addon, contact_phone: phone, invitations, attribution: window.nwAttr ? window.nwAttr() : null }) });
       const j = await res.json().catch(() => null);
-      if (res.ok && j && j.orderCode) { remember(j); showDone(j); track('Lead', { value: j.total, currency: 'EGP', num_items: j.invitations.length }, `order-${j.orderCode}`); }
+      if (res.ok && j && j.orderCode) { remember(j); showDone(j); track('Lead', { value: j.total, currency: 'EGP', num_items: j.invitations.length }, `order-${j.orderCode}`); reached(8); }
       else if (res.status < 500 && j && j.error) { err.textContent = j.error; err.hidden = false; }
       else showDone(null);
     } catch (e) { showDone(null); }
@@ -670,7 +687,7 @@
     S.started = true; save(); goStep(S.step || 1);
   });
   // أول فتحة من الإعلان: الترحيب يظهر على طول من غير fade، عشان المصمم ما يبانش وراه لحظة
-  if (APP && !S.started) { history.replaceState({ nw: 'welcome' }, ''); welcome.classList.add('now'); showWelcome(); setTimeout(() => welcome.classList.remove('now'), 600); }
+  if (APP && !S.started) { history.replaceState({ nw: 'welcome' }, ''); welcome.classList.add('now'); showWelcome(); reached(0); setTimeout(() => welcome.classList.remove('now'), 600); }
   // صفحة الإعلانات: ViewContent أول ما تفتح (PageView بيتبعت من pixel.js)
   if (APP) track('ViewContent', { content_name: 'start', content_type: 'product' });
 
