@@ -1,6 +1,6 @@
 // اللاندينج والمصمم. محرك الدعوة نفسه في invite.js
 (() => {
-  const { REDUCE, $, ar, esc, nm, TEMPLATES, OCC, OCC_ORDER, NOTE_CHIPS, toDate, parts, pad2, createInvite, slugify, shrinkImage } = window.Nawarona;
+  const { REDUCE, $, ar, esc, nm, TEMPLATES, OCC, OCC_ORDER, NOTE_CHIPS, toDate, parts, pad2, createInvite, slugify, shrinkImage, instapayLink } = window.Nawarona;
   // ===== إعدادات المشروع: غيّر الأرقام دي قبل الإطلاق =====
   const CONFIG = { price: 299, addon: 199, instapay: '01014338347', instapayLink: 'https://ipn.eg/S/ahmed3b3al/instapay/4YxTyj', vfcash: '', whatsapp: '201552621135', domain: 'nawarona.com' };
   // أحداث بيكسل ميتا (assets/pixel.js). ViewContent مرة واحدة في الزيارة، ومش من الخطوة اللي اتحفظت من زيارة قديمة
@@ -590,7 +590,12 @@
     // لينك إنستاباي: دوسة واحدة بتفتح الأبلكيشن على حسابنا، من غير نسخ الرقم. الرقم بيفضل تحته لو اللينك ما اشتغلش
     const link = $('#pay-link'), hasLink = !!CONFIG.instapayLink;
     link.hidden = !hasLink; $('#pay-link-hint').hidden = !hasLink;
-    if (hasLink) { link.href = CONFIG.instapayLink; link.textContent = `ادفعوا ${ar(j ? j.total : total())} ج بإنستاباي`; }
+    if (hasLink) {
+      const ip = instapayLink(CONFIG.instapayLink);
+      link.href = ip.href; link.target = ip.app ? '_self' : '_blank';
+      $('#pay-link-hint').textContent = `${ip.hint || 'بيفتح إنستاباي على حسابنا على طول. '}اكتبوا المبلغ وحوّلوا، وخدوا سكرين شوت.`;
+      link.textContent = `ادفعوا ${ar(j ? j.total : total())} ج بإنستاباي`;
+    }
     $('#pay-ip-l').textContent = hasLink ? 'ما فتحش؟ حوّلوا من إنستاباي على الرقم ده' : 'إنستاباي';
     $('#ocode').hidden = !j; $('#ord-offline').hidden = !!j;
     $('#pay-step').hidden = false; $('#rc-step').hidden = !j; $('#wa-step').hidden = !!j; $('#paid-box').hidden = true;

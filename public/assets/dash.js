@@ -1,6 +1,6 @@
 // لوحة المعازيم بتاعة العرسان: الأرقام، الردود، باب الردود، وتعديل بيانات الدعوة.
 (() => {
-  const { esc, ar, OCC, TEMPLATES, NOTE_CHIPS, shrinkImage } = window.Nawarona;
+  const { esc, ar, OCC, TEMPLATES, NOTE_CHIPS, shrinkImage, instapayLink } = window.Nawarona;
   const $ = (s, r = document) => r.querySelector(s);
   const app = $('#app');
   const slug = decodeURIComponent(location.pathname.split('/')[2] || '');
@@ -129,8 +129,9 @@
       <div class="acts"><label class="btn btn-ghost sm file">رفعتوا صورة غلط؟ ارفعوا الصح<input class="vh" type="file" accept="image/*" id="receipt"></label></div>
       <p class="muted small" id="rstatus" role="status" hidden></p>`;
     const how = `إنستاباي على <b dir="ltr">${esc(p.instapay)}</b>${p.vfcash ? ` أو فودافون كاش على <b dir="ltr">${esc(p.vfcash)}</b>` : ''}`;
+    const ip = p.instapayLink ? instapayLink(p.instapayLink) : null;
     return `<p class="notebox">الدعوة لسه مستنية الدفع. ${p.instapayLink ? `ادفعوا <b>${ar(p.total)} ج</b> بإنستاباي من الزرار اللي تحت (أو ${how})` : `حوّلوا <b>${ar(p.total)} ج</b> ${how}`}، وارفعوا سكرين شوت التحويل هنا، وهنراجعه ونفعّل دعوتكم.</p>
-      <div class="acts">${p.instapayLink ? `<a class="btn btn-gold" href="${esc(p.instapayLink)}" target="_blank" rel="noopener">ادفعوا ${ar(p.total)} ج بإنستاباي</a>` : ''}<label class="btn ${p.instapayLink ? 'btn-ghost' : 'btn-gold'} file">ارفعوا صورة التحويل<input class="vh" type="file" accept="image/*" id="receipt"></label></div>
+      <div class="acts">${p.instapayLink ? `<a class="btn btn-gold" href="${esc(ip.href)}" target="${ip.app ? '_self' : '_blank'}" rel="noopener">ادفعوا ${ar(p.total)} ج بإنستاباي</a>` : ''}<label class="btn ${p.instapayLink ? 'btn-ghost' : 'btn-gold'} file">ارفعوا صورة التحويل<input class="vh" type="file" accept="image/*" id="receipt"></label></div>
       <p class="muted small" id="rstatus" role="status" hidden></p>`;
   }
   async function sendReceipt(file) {
