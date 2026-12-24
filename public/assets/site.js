@@ -262,7 +262,7 @@
     $('#wz-bar').style.width = `${(n / 6) * 100}%`;
     $('#wz-back').style.visibility = n === 1 ? 'hidden' : '';
     // في آخر خطوة الزرار الأساسي تحت الإبهام بيبقى «اطلبوها»
-    $('#wz-next').textContent = n === 6 ? `اطلبوها بـ ${ar(BUNDLE[1])} جنيه` : 'التالي';
+    nextLabel();
     showErrors([]);
     if (n === 2) { buildPickers(); main.reset(); loadTpl(S.tpl).then(playMain); viewTpl(S.tpl); }
     if (n >= 3) main.open(false);
@@ -274,6 +274,11 @@
       const top = $('#f').getBoundingClientRect().top;
       if (top < 60 || top > innerHeight * 0.5) $('#f').scrollIntoView({ behavior: REDUCE ? 'auto' : 'smooth', block: 'start' });
     }
+  }
+  // نفس الدعوة اتطلبت خلاص؟ الزرار بيرجّعهم لطلبهم بدل ما يعمل واحد جديد
+  function nextLabel() {
+    const o = S.step === 6 ? sameOrder() : null;
+    $('#wz-next').textContent = S.step !== 6 ? 'التالي' : !o ? `اطلبوها بـ ${ar(BUNDLE[1])} جنيه` : o.sent ? 'شوفوا طلبكم' : 'كمّلوا الدفع';
   }
   $('#wz-next').addEventListener('click', () => {
     if (S.step === 6) return openOrder();
@@ -519,6 +524,8 @@
       if (!S.started) { goStep(1, { scroll: false }); goDesign(); toast('صمّموا دعوتكم الأول، ببلاش وفي دقايق'); return; }
       const bad = firstBadStep(S);
       if (bad) { goStep(bad, { scroll: false }); goDesign(); setTimeout(() => showErrors(stepErrors(S, bad)), 450); toast('فاضل شوية بيانات قبل الطلب'); return; }
+      const done = sameOrder();
+      if (done) { resumeOrder(done); return; }
     }
     track('InitiateCheckout', { value: total(), currency: 'EGP', num_items: S.items.length });
     renderPrev();
@@ -530,10 +537,37 @@
   // لينكات لوحة العرسان بترجع مرة واحدة بس، فبنحفظها على الجهاز كمان
   const ORDERS_KEY = 'zaffa-orders';
   const loadOrders = () => { try { const v = JSON.parse(localStorage.getItem(ORDERS_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
+  const saveOrders = list => { try { localStorage.setItem(ORDERS_KEY, JSON.stringify(list.slice(0, 10))); } catch (e) {} };
+  const patchOrder = (code, o) => saveOrders(loadOrders().map(x => x.code === code ? { ...x, ...o } : x));
+  // اللي بيتبعت للسيرفر. ومنه بصمة الطلب: لو ما اتغيّرش حاجة، يبقى ده نفس الطلب
+  const orderBody = () => ({ package: pkg(), addon: !!S.addon, invitations: S.items.map(d => {
+    const v = inviteOf(d);
+    return { ...v, events: v.events.map(({ date, time, hall, area, maps }) => ({ date, time, hall, area, maps })), program: (v.program || []).filter(r => r[1] && r[1].trim()) };
+  }) });
+  function sameOrder() {
+    save();
+    const o = loadOrders()[0];
+    return o && o.sig && Date.now() - (o.at || 0) < 30 * 864e5 && o.sig === JSON.stringify(orderBody()) ? o : null;
+  }
+  // قفلوا شاشة الدفع ورجعوا: نفس الطلب بنفس الرقم. وبنسأل السيرفر لو اتغيّر حاله من ساعتها
+  async function resumeOrder(o) {
+    modal.hidden = false; document.body.style.overflow = 'hidden'; pushOv();
+    showDone({ orderCode: o.code, total: o.total, invitations: o.invitations });
+    if (o.sent) showReview();
+    const { slug, key } = paying, still = () => !modal.hidden && !$('#ord-done').hidden && paying && paying.code === o.code;
+    try {
+      const res = await fetch(`/api/d/${encodeURIComponent(slug)}`, { headers: { Authorization: 'Bearer ' + key } });
+      if (res.status === 401 || res.status === 403 || res.status === 404) { patchOrder(o.code, { sig: '' }); nextLabel(); if (still()) showStep(APP ? 'details' : 'review'); return; }
+      const j = res.ok ? await res.json() : null;
+      if (!j || !still()) return;
+      if (!j.pay) { location.href = o.invitations[0].dashboardUrl; return; }
+      if (j.pay.review && !o.sent) { patchOrder(o.code, { sent: true }); showReview(); }
+    } catch (e) {}
+  }
   function remember(j) {
     const list = loadOrders();
-    list.unshift({ code: j.orderCode, total: j.total, at: Date.now(), invitations: j.invitations.map((x, i) => ({ label: labelOf(S.items[i] || S), slug: x.slug, previewUrl: x.previewUrl, dashboardUrl: x.dashboardUrl })) });
-    try { localStorage.setItem(ORDERS_KEY, JSON.stringify(list.slice(0, 10))); } catch (e) {}
+    list.unshift({ code: j.orderCode, total: j.total, at: Date.now(), sig: JSON.stringify(orderBody()), invitations: j.invitations.map((x, i) => ({ label: labelOf(S.items[i] || S), slug: x.slug, previewUrl: x.previewUrl, dashboardUrl: x.dashboardUrl })) });
+    saveOrders(list);
   }
   let linkId = 0;
   const linkRows = list => list.map(x => { const id = `dl-${++linkId}`; return `<div class="dlink"><label for="${id}">${esc(x.label)}</label><input id="${id}" readonly value="${esc(x.dashboardUrl)}"><button type="button" class="btn btn-ghost sm" data-copy="${id}">انسخ</button></div>`; }).join('');
@@ -557,12 +591,14 @@
     const link = $('#pay-link'), hasLink = !!CONFIG.instapayLink;
     link.hidden = !hasLink; $('#pay-link-hint').hidden = !hasLink;
     if (hasLink) { link.href = CONFIG.instapayLink; link.textContent = `ادفعوا ${ar(j ? j.total : total())} ج بإنستاباي`; }
-    $('#pay-ip-l').textContent = hasLink ? 'أو حوّلوا على رقم إنستاباي' : 'إنستاباي';
+    $('#pay-ip-l').textContent = hasLink ? 'ما فتحش؟ حوّلوا من إنستاباي على الرقم ده' : 'إنستاباي';
     $('#ocode').hidden = !j; $('#ord-offline').hidden = !!j;
     $('#pay-step').hidden = false; $('#rc-step').hidden = !j; $('#wa-step').hidden = !!j; $('#paid-box').hidden = true;
     $('#rc-status').hidden = true; $('#rc-file').value = ''; $('#rc-file').disabled = false;
     paying = null;
+    $('#pay-help').hidden = !j;
     if (j) {
+      $('#pay-wa').href = `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(`أهلًا نورونا، محتاجين مساعدة في دفع الطلب ${j.orderCode}`)}`;
       $('#ord-code').textContent = j.orderCode;
       const u = new URL(j.invitations[0].dashboardUrl, location.href);
       paying = { code: j.orderCode, total: j.total, slug: decodeURIComponent(u.pathname.split('/')[2] || ''), key: u.searchParams.get('k') };
@@ -608,6 +644,7 @@
       const r = await sendReceipt(await shrinkImage(f), p => say(`بنرفع… ${ar(Math.round(p * 100))}٪`));
       // Purchase بيتبعت من السيرفر بس لما الأدمن يأكّد الدفع. هنا AddPaymentInfo، والسيرفر بيبعت نفس الـ eventID
       track('AddPaymentInfo', { value: paying.total, currency: 'EGP', content_name: 'receipt' }, `pay-${paying.code}`);
+      patchOrder(paying.code, { sent: true });
       showReview();
     } catch (er) { say(er.message); inp.disabled = false; inp.value = ''; }
   });
@@ -615,7 +652,7 @@
   function showReview() {
     $('#paid-box').innerHTML = `<h4>وصلتنا صورة التحويل 🤍</h4>
       <p class="hint">بنراجعها ونفعّل ${S.items.length > 1 ? 'دعواتكم' : 'دعوتكم'} في خلال ساعة (من ١٢ الضهر لـ ١٢ بالليل)، وهنبعتلكم رسالة واتساب أول ما تشتغل. لينكها هيظهر كمان في لوحتكم اللي تحت.</p>`;
-    ['#pay-step', '#rc-step'].forEach(sel => { $(sel).hidden = true; });
+    ['#pay-step', '#rc-step', '#pay-help'].forEach(sel => { $(sel).hidden = true; });
     $('#paid-box').hidden = false;
     $('#dlinks h4 b')?.remove();
     $('#order-h').textContent = 'وصلتنا صورة التحويل';
@@ -626,13 +663,9 @@
     err.hidden = true;
     if (!/^[+\d\s٠-٩()-]{10,20}$/.test(phone)) { err.textContent = 'اكتبوا رقم واتساب مصري صحيح'; err.hidden = false; $('#f-phone').focus(); return; }
     save();
-    const invitations = S.items.map(d => {
-      const v = inviteOf(d);
-      return { ...v, events: v.events.map(({ date, time, hall, area, maps }) => ({ date, time, hall, area, maps })), program: (v.program || []).filter(r => r[1] && r[1].trim()) };
-    });
     btn.disabled = true; btn.textContent = 'ثانية واحدة…';
     try {
-      const res = await fetch('api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ package: pkg(), addon: !!S.addon, contact_phone: phone, invitations, attribution: window.nwAttr ? window.nwAttr() : null }) });
+      const res = await fetch('api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...orderBody(), contact_phone: phone, attribution: window.nwAttr ? window.nwAttr() : null }) });
       const j = await res.json().catch(() => null);
       if (res.ok && j && j.orderCode) { remember(j); showDone(j); track('Lead', { value: j.total, currency: 'EGP', num_items: j.invitations.length }, `order-${j.orderCode}`); reached(8); }
       else if (res.status < 500 && j && j.error) { err.textContent = j.error; err.hidden = false; }
@@ -641,6 +674,8 @@
     finally { btn.disabled = false; btn.textContent = 'أكّدوا الطلب'; }
   }
   $('#submit-order').addEventListener('click', submitOrder);
+  $('#pay-wa').addEventListener('click', () => track('Contact'));
+  $('#pay-edit').addEventListener('click', () => showStep(APP ? 'details' : 'review'));
 
   function copyText(txt, ok, fallback) {
     try { navigator.clipboard.writeText(txt).then(() => toast(ok), fallback); } catch (er) { fallback(); }
@@ -652,6 +687,8 @@
   });
   function closeOrder(keepHistory) {
     if (modal.hidden) return;
+    if (!$('#ord-done').hidden && !$('#pay-step').hidden && paying) toast('طلبكم محفوظ، كمّلوا الدفع في أي وقت');
+    nextLabel();
     modal.hidden = true; document.body.style.overflow = '';
     if (keepHistory !== true) popOv();
   }

@@ -385,6 +385,8 @@ textarea.copybox{width:100%;min-height:150px;border-radius:12px;border:1px solid
 .payrow small{color:var(--muted);font-size:12px}
 .payrow strong{font-family:ui-monospace,Menlo,monospace;font-size:15px;text-align:right;overflow-wrap:anywhere}
 .linkish{align-self:center;border:0;background:none;color:var(--muted);cursor:pointer;font-size:13px;text-decoration:underline;text-underline-offset:4px}
+.payrow #pay-ip{font-size:21px;letter-spacing:.02em;user-select:all}
+.pay-help{display:flex;flex-direction:column;gap:10px}
 .dstep.key{border:1px solid rgba(242,197,205,.5);background:rgba(242,197,205,.06)}
 /* رفع صورة التحويل، وبعده لينك الدعوة */
 .file{position:relative;overflow:hidden}
