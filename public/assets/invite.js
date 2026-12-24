@@ -489,7 +489,7 @@ window.Nawarona = (() => {
   const IN_APP = /FBAN|FBAV|FB_IAB|Instagram|musical_ly|TikTok|BytedanceWebview/i.test(navigator.userAgent);
   function instapayLink(url) {
     const app = IN_APP && /^https:\/\/ipn\.eg\//.test(url);
-    return { app, href: app ? url.replace('https://ipn.eg/', 'ipn://') : url, hint: app ? 'لو ظهرلكم سؤال بالإنجليزي، دوسوا CONTINUE وهيفتح إنستاباي. ' : '' };
+    return { app, href: app ? url.replace('https://ipn.eg/', 'ipn://') : url, hint: app ? 'لو ظهرلكم سؤال بالإنجليزي أو العربي، دوسوا CONTINUE أو متابعة وهيفتح إنستاباي. ' : '' };
   }
 
   return { REDUCE, $, ar, esc, nm, TEMPLATES, OCC, OCC_ORDER, NOTE_CHIPS, occOf, wordOf, toDate, instant, fmtTime, parts, pad2, createInvite, slugify, shrinkImage, instapayLink };
