@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono';
 import { BUNDLES, ADDON_PER_INVITATION, orderTotal } from '../pricing';
 import { validateOrder, validateRsvp } from '../lib/validate';
 import { baseSlug, pickSlug } from '../lib/slug';
-import { keyHash, previewToken, randomInt, randomToken, ulid } from '../lib/crypto';
+import { keyHash, randomInt, randomToken, ulid } from '../lib/crypto';
 import { allow, clientIp } from '../lib/ratelimit';
 import { effectiveStatus } from '../db';
 import { cleanAttribution, parseAttribution, sendCapi, userFromOrder } from '../lib/meta';
@@ -68,11 +68,7 @@ api.post('/orders', async c => {
           .bind(orderId, code, order.package, order.addon ? 1 : 0, total, order.contact_phone, now, attr ? JSON.stringify(attr) : null),
         ...stmts,
       ]);
-      const invitations = await Promise.all(made.map(async m => ({
-        slug: m.slug,
-        previewUrl: `${origin}/${m.slug}?preview=${await previewToken(c.env.SESSION_SECRET, m.slug)}`,
-        dashboardUrl: `${origin}/d/${m.slug}?k=${m.key}`,
-      })));
+      const invitations = made.map(m => ({ slug: m.slug, dashboardUrl: `${origin}/d/${m.slug}?k=${m.key}` }));
       // Lead: نفس event_id اللي المتصفح بيبعته (order-كود الطلب)
       c.executionCtx.waitUntil(sendCapi(c.env, [{
         event_name: 'Lead', event_id: `order-${code}`, event_source_url: attr?.landing || `${origin}/start`,

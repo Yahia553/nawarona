@@ -1,7 +1,7 @@
 // لوحة العرسان: /d/:slug?k=KEY + API تحت /api/d/:slug. المفتاح بيتقارن بالـ hash بس.
 import { Hono, type Context } from 'hono';
 import { fail, readJson } from './api';
-import { keyHash, previewToken, safeEqual, ulid } from '../lib/crypto';
+import { keyHash, safeEqual, ulid } from '../lib/crypto';
 import { SLUG_RE } from '../lib/slug';
 import { cairoToday } from '../lib/time';
 import { validateEvents, validateNames, validateNotes, validateProgram, validateWording } from '../lib/validate';
@@ -18,7 +18,7 @@ type C = Context<{ Bindings: Env }>;
 export const couplePage = new Hono<{ Bindings: Env }>();
 couplePage.get('/:slug', c => new Response(page({
   title: 'نورونا · لوحة المعازيم',
-  css: ['/assets/page.css', '/assets/dash.css'],
+  css: ['/assets/invite.css', '/assets/page.css', '/assets/dash.css'],
   scripts: ['/assets/invite.js', '/assets/dash.js'],
   bodyClass: 'dash',
   body: '<div id="app" aria-live="polite"><p class="loading">ثانية…</p></div>',
@@ -56,7 +56,6 @@ async function dashData(c: C, row: InvitationRow) {
       editable_names: row.status === 'pending' || row.status === 'draft', addon: !!order?.addon,
       media_allowed: !!order?.addon && order.status === 'paid' && row.status !== 'closed',
       shareUrl: `${origin}/${row.slug}`,
-      previewUrl: `${origin}/${row.slug}?preview=${await previewToken(c.env.SESSION_SECRET, row.slug)}`,
     },
     // لسه ما دفعوش: المبلغ وأرقام التحويل عشان يدفعوا ويرفعوا الصورة من اللوحة. review = رفعوا الصورة وبنراجعها
     pay: order?.status === 'pending' ? { total: order.total, instapay: c.env.INSTAPAY, vfcash: c.env.VFCASH, ...(c.env.INSTAPAY_LINK ? { instapayLink: c.env.INSTAPAY_LINK } : {}), review: !!order.receipt_at } : null,

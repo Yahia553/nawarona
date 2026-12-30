@@ -323,3 +323,9 @@
 /* آخر الدعوة الحقيقية (مش المعاينة): لينك لصفحة الإعلانات عليه utm_source=invite */
 .s-end .mk{display:inline-block;margin-top:26px;padding:9px 18px;border-radius:99px;border:1px solid currentColor;color:inherit;font-size:13px;text-decoration:none;opacity:.75}
 .s-end .mk:hover,.s-end .mk:focus-visible{opacity:1}
+
+/* معاينة العرسان جوه اللوحة وصفحة الدفع (openPreview في invite.js) */
+.pv{position:fixed;inset:0;z-index:40;background:#000;display:flex;justify-content:center}
+.pv-in{width:100%;max-width:520px;height:100%;position:relative}
+.pv-x{position:absolute;top:calc(env(safe-area-inset-top,0px) + 12px);right:calc(env(safe-area-inset-right,0px) + 12px);z-index:2;border:0;cursor:pointer;width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.92);color:#111;font-size:24px;line-height:1}
+.pv-tag{position:absolute;top:calc(env(safe-area-inset-top,0px) + 18px);left:calc(env(safe-area-inset-left,0px) + 14px);z-index:2;background:linear-gradient(180deg,#F5DE9F,#C9973F);color:#1A1206;font-size:14px;font-weight:600;line-height:1.7;padding:4px 14px;border-radius:999px;pointer-events:none}

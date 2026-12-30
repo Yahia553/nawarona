@@ -1,7 +1,9 @@
 import { Hono } from 'hono';
+import { getCookie } from 'hono/cookie';
 import { OCCASIONS, isOccasion, ogImage } from '../occasions';
 import { RESERVED, SLUG_RE } from '../lib/slug';
 import { previewToken, safeEqual } from '../lib/crypto';
+import { ADMIN_COOKIE, verifySession } from '../lib/session';
 import { arabicWhen } from '../lib/time';
 import { HTML_HEADERS, LANDING_CSP, esc, jsonForScript, notice, page } from '../lib/html';
 import { effectiveStatus, getInvitation, publicInvite, type InvitationRow } from '../db';
@@ -17,7 +19,7 @@ export const notFoundPage = () => html(notice({ title: 'نورونا', heading: 
 
 const coupleNames = (r: InvitationRow) => `${r.groom} و${r.bride}`;
 
-/** تاجات معاينة الواتساب: «دعوة فرح أحمد وسارة» + الميعاد + صورة القالب. locked: لسه ما اتدفعتش، فمن غير ميعاد ولا مكان */
+/** تاجات الواتساب: «دعوة فرح أحمد وسارة» + الميعاد + صورة القالب. locked: لسه ما اتدفعتش، فمن غير ميعاد ولا مكان */
 function ogTags(r: InvitationRow, origin: string, locked: boolean) {
   const inv = publicInvite(r), occ = isOccasion(r.occasion) ? OCCASIONS[r.occasion] : OCCASIONS.wedding;
   const main = inv.events[inv.events.length - 1];
@@ -62,7 +64,9 @@ pages.get('/:slug', async c => {
   if (status === 'expired' || status === 'closed') {
     return html(notice({ title: og.title, kicker: 'نورونا', names: coupleNames(row), heading: 'الدعوة انتهت', text: 'شكرًا لكل اللي شاركونا فرحتنا' }));
   }
-  if (locked && !preview) {
+  // قبل الدفع مفيش لينك معاينة يتبعت لحد: العرسان بيشوفوا دعوتهم كاملة جوه صفحتهم (openPreview)، واللينك بيفتح للأدمن بس
+  const admin = locked && preview && await verifySession(c.env.SESSION_SECRET, getCookie(c, ADMIN_COOKIE));
+  if (locked && !admin) {
     return html(page({
       title: og.title, head: og.head, css: ['/assets/page.css'], bodyClass: 'notice',
       body: `<main class="note-card"><a class="logo" href="/"><img src="/img/logo-mark.webp" alt="" width="57" height="64"><img class="word" src="/img/logo-word.webp" alt="نورونا" width="266" height="96"></a><h1 class="names foilp">${esc(coupleNames(row))}</h1><h2>الدعوة لسه بتتجهّز</h2><p>هتشتغل أول ما العرسان يفعّلوها. ارجعوا للينك ده كمان شوية.</p></main>`,
@@ -73,16 +77,13 @@ pages.get('/:slug', async c => {
   if (active && !preview && !BOTS.test(c.req.header('user-agent') || '')) {
     c.executionCtx.waitUntil(c.env.DB.prepare('UPDATE invitations SET views = views + 1 WHERE id = ?').bind(row.id).run());
   }
-  const inv = publicInvite(row);
-  // لينك المعاينة قبل الدفع: التصميم والأسامي بس. الميعاد والمكان والبرنامج والملاحظات ما بيتبعتوش في الصفحة أصلًا
-  const shown = locked ? { ...inv, events: [], program: [], notes: [], locked } : inv;
-  const data = { ...shown, preview, rsvp_open: active && !preview && !!row.rsvp_open };
+  const data = { ...publicInvite(row), preview, rsvp_open: active && !preview && !!row.rsvp_open };
   return html(page({
     title: og.title, head: og.head,
     css: ['/assets/invite.css', '/assets/guest.css'],
     scripts: ['/assets/invite.js', '/assets/guest.js'],
     body: `<div class="guest-page"><div class="gscreen" id="invite"></div></div>
-${locked ? '<div class="ribbon wide">معاينة، الدعوة لسه ماتفعّلتش</div>' : preview ? '<div class="ribbon" aria-label="دي معاينة للعرسان بس">معاينة</div>' : ''}
+${locked ? '<div class="ribbon wide">معاينة ليك انت، الدعوة لسه ماتفعّلتش</div>' : preview ? '<div class="ribbon" aria-label="دي معاينة للعرسان بس">معاينة</div>' : ''}
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script type="application/json" id="invite-data">${jsonForScript(data)}</script>`,
   }));

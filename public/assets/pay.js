@@ -1,6 +1,6 @@
 // لينك الدفع (/pay/Z-1234?t=…): المبلغ ورقم التحويل، ورفع صورة التحويل، وبعد ما الأدمن يراجعها لينك الدعوة.
 (() => {
-  const { esc, ar, OCC, shrinkImage, instapayLink } = window.Nawarona;
+  const { esc, ar, OCC, shrinkImage, instapayLink, openPreview } = window.Nawarona;
   const $ = (s, r = document) => r.querySelector(s);
   const app = $('#app');
   const code = decodeURIComponent(location.pathname.split('/')[2] || '');
@@ -18,6 +18,25 @@
     shell(`<div class="card" style="text-align:center;align-items:center;margin-top:12vh"><h2>مش قادرين نفتح اللينك</h2><p class="muted">${esc(msg || 'اللينك ده مش صحيح، اتأكدوا إنه نفس اللينك اللي وصلكم.')}</p></div>`);
   }
 
+  // نفس الجهاز اللي اتعمل منه الطلب: مفتاح اللوحة محفوظ عليه، فبيشوفوا دعوتهم كاملة هنا. أي حد تاني معاه لينك الدفع مش بيظهرله الزرار
+  const mine = (() => {
+    try {
+      const o = JSON.parse(localStorage.getItem('zaffa-orders') || '[]').find(x => x.code === code);
+      return ((o && o.invitations) || []).map(x => { const u = new URL(x.dashboardUrl, location.href); return { label: x.label, slug: decodeURIComponent(u.pathname.split('/')[2] || ''), key: u.searchParams.get('k') }; }).filter(x => x.slug && x.key);
+    } catch (e) { return []; }
+  })();
+  const pvHTML = () => mine.length ? `<div class="acts">${mine.map((x, i) => `<button class="btn btn-ghost" type="button" data-pv="${i}">شوفوا دعوتكم كاملة${mine.length > 1 && x.label ? '، ' + esc(x.label) : ''}</button>`).join('')}</div>` : '';
+  app.addEventListener('click', async e => {
+    const b = e.target.closest('[data-pv]'); if (!b || b.disabled) return;
+    const x = mine[+b.dataset.pv]; b.disabled = true;
+    try {
+      const res = await fetch(`/api/d/${encodeURIComponent(x.slug)}`, { headers: { Authorization: 'Bearer ' + x.key } });
+      if (!res.ok) throw new Error('المعاينة مش بتفتح دلوقتي، جرّبوا تاني');
+      openPreview((await res.json()).invitation, () => toast('دي تجربة، الرد ما اتسجّلش'));
+    } catch (er) { toast(er instanceof TypeError ? 'النت فاصل؟ جرّبوا تاني' : er.message); }
+    finally { b.disabled = false; }
+  });
+
   function render(d) {
     if (d.status === 'paid') return paid(d);
     if (d.status === 'cancelled') return shell('<section class="card"><p class="notebox">الطلب ده اتلغى. لو محتاجين حاجة كلّمونا واتساب.</p></section>', d);
@@ -26,6 +45,7 @@
     const how = `إنستاباي على <b dir="ltr">${esc(d.instapay)}</b>${d.vfcash ? ` أو فودافون كاش على <b dir="ltr">${esc(d.vfcash)}</b>` : ''}`;
     shell(`<section class="card">
         <h2>دعوتكم جاهزة، فاضل الدفع بس</h2>
+        ${pvHTML()}
         <p class="muted">${d.instapayLink ? `ادفعوا <b>${ar(d.total)} ج</b> بإنستاباي من الزرار ده` : `حوّلوا <b>${ar(d.total)} ج</b> ${how}`}، وارفعوا سكرين شوت التحويل هنا. بنراجعه ونفعّل دعوتكم، ويوصلكم لينكها تبعتوه لكل المعازيم.</p>
         ${d.instapayLink ? `<div class="acts"><a class="btn btn-gold" href="${esc(ip.href)}" target="${ip.app ? '_self' : '_blank'}" rel="noopener">ادفعوا ${ar(d.total)} ج بإنستاباي</a></div>
         <p class="muted small">${ip.hint || 'بيفتح إنستاباي على حسابنا على طول. '}لو ما فتحش، حوّلوا على الرقم ده:</p>` : ''}
@@ -42,6 +62,7 @@
     shell(`<section class="card">
         <h2>وصلتنا صورة التحويل</h2>
         <p class="notebox">وصلتنا صورة التحويل 🤍 بنراجعها ونفعّل الدعوة في خلال ساعة (من ١٢ الضهر لـ ١٢ بالليل)، وهنبعتلكم رسالة واتساب أول ما تشتغل.</p>
+        ${pvHTML()}
         <p class="muted small">ارجعوا للينك ده في أي وقت، ولما الدعوة تشتغل هتلاقوا لينكها هنا.</p>
         <div class="acts"><label class="btn btn-ghost sm file">رفعتوا صورة غلط؟ ارفعوا الصح<input class="vh" type="file" accept="image/*" id="receipt"></label></div>
         <p class="muted small" id="rstatus" role="status" hidden></p>

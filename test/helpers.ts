@@ -37,7 +37,7 @@ export async function createOrder(o: { package?: number; addon?: boolean; phone?
   if (r.status !== 201) throw new Error(`order failed: ${r.status} ${r.text}`);
   return {
     code: r.json.orderCode as string, total: r.json.total as number,
-    invitations: (r.json.invitations as { slug: string; previewUrl: string; dashboardUrl: string }[]).map(i => ({
+    invitations: (r.json.invitations as { slug: string; dashboardUrl: string }[]).map(i => ({
       ...i, key: new URL(i.dashboardUrl).searchParams.get('k')!, auth: { authorization: 'Bearer ' + new URL(i.dashboardUrl).searchParams.get('k') },
     })),
   };
@@ -47,6 +47,13 @@ export async function adminCookie() {
   const r = await call('/api/admin/login', { method: 'POST', body: { password: 'test-admin-password' }, headers: ORIGIN });
   if (r.status !== 200) throw new Error('admin login failed: ' + r.text);
   return { cookie: (r.headers.get('set-cookie') || '').split(';')[0], ...ORIGIN };
+}
+
+/** لينك المعاينة بتاع الأدمن لدعوة في الطلب (مسار + query) */
+export async function previewPath(code: string, slug: string) {
+  const d = (await call(`/api/admin/orders/${code}`, { headers: await adminCookie() })).json;
+  const u = new URL(d.invitations.find((i: { slug: string }) => i.slug === slug).previewUrl);
+  return u.pathname + u.search;
 }
 
 export async function activate(code: string) {

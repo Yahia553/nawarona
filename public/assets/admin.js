@@ -131,10 +131,8 @@
   // تذكير بالدفع: للي عملوا طلب وما رفعوش صورة التحويل. اللينك بيفتح صفحة دفع للطلب ده بس
   function remindMessage(o, invs) {
     const who = invs.map(i => `${i.groom} و${i.bride}`).join('، ');
-    const previews = invs.filter(i => i.previewUrl).map(i => (invs.length > 1 ? `${OCC[i.occasion] || ''}: ` : '') + i.previewUrl);
     return [
       `أهلًا 🤍 دعوتكم «${who}» على نورونا جاهزة ومستنية الدفع بس.`, '',
-      ...(previews.length ? ['شوفوها تاني من هنا:', ...previews, ''] : []),
       `حوّلوا ${ar(o.total)} جنيه إنستاباي على الرقم ده: ${o.instapay}`,
       ...(o.instapayLink ? [`أو افتحوا إنستاباي على طول من هنا: ${o.instapayLink}`] : []), '',
       'وبعد التحويل ارفعوا صورة التحويل من اللينك ده، وهنراجعها ونفعّل الدعوة ونبعتلكم لينكها:', o.payUrl,

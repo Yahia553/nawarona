@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:test';
-import { call, createOrder, ev, inDays, invitation } from './helpers';
+import { adminCookie, call, createOrder, ev, inDays, invitation, previewPath } from './helpers';
 
 const post = (body: unknown) => call('/api/orders', { method: 'POST', body });
 const order = (o: Record<string, unknown> = {}) => ({ package: 1, addon: false, contact_phone: '01001234567', invitations: [invitation()], ...o });
 
 describe('POST /api/orders', () => {
-  it('بيعمل الطلب والدعوات pending وبيرجّع لينكات المعاينة واللوحة', async () => {
+  it('بيعمل الطلب والدعوات pending وبيرجّع لينك اللوحة بس، من غير لينك معاينة', async () => {
     const r = await post(order());
     expect(r.status).toBe(201);
     expect(r.json.orderCode).toMatch(/^Z-\d{4}$/);
     expect(r.json.total).toBe(299);
     const i = r.json.invitations[0];
-    expect(i.previewUrl).toMatch(/\?preview=[\w-]{22}$/);
+    expect(r.text).not.toContain('preview');
     expect(new URL(i.dashboardUrl).searchParams.get('k')).toMatch(/^[\w-]{43}$/);
     const row = await env.DB.prepare('SELECT status, edit_token_hash FROM invitations WHERE slug = ?').bind(i.slug).first<{ status: string; edit_token_hash: string }>();
     expect(row?.status).toBe('pending');
@@ -77,7 +77,7 @@ describe('POST /api/orders', () => {
 
   it('الأسامي اللي فيها HTML بتتخزّن نص وبتتعرض متأمنة', async () => {
     const o = await createOrder({ invitations: [invitation({ groom: '<b>x</b>', bride: 'سارة' })] });
-    const page = await call(new URL(o.invitations[0].previewUrl).pathname + new URL(o.invitations[0].previewUrl).search);
+    const page = await call(await previewPath(o.code, o.invitations[0].slug), { headers: await adminCookie() });
     expect(page.text).not.toContain('<b>x</b>');
     expect(page.text).toContain('\\u003cb\\u003ex');
   });

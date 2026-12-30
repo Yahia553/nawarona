@@ -181,14 +181,7 @@ window.Nawarona = (() => {
       <p class="varea rv" style="--d:.3s">${esc(nm(e.area, 'المنطقة'))}</p>
       <div class="evbtns rv" style="--d:.35s"><a class="ibtn" href="${esc(mapUrlOf(e))}" target="_blank" rel="noopener">افتح اللوكيشن</a><a class="ibtn ghost" href="${esc(gcalUrl(e, data))}" target="_blank" rel="noopener">أضف للتقويم</a></div>
     </section>`; }).join('');
-    // معاينة قبل الدفع: السيرفر ما بيبعتش المواعيد أصلًا
-    const lockSec = data.locked ? `<section class="s-date s-lock">
-      <p class="lbl rv">موعدنا</p>
-      <svg class="rv" style="--d:.1s" width="44" height="52" viewBox="0 0 44 52" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 23V15a11 11 0 0 1 22 0v8"/><rect x="4" y="23" width="36" height="26" rx="6"/><path d="M22 33v6" stroke-linecap="round"/></svg>
-      <h2 class="vname rv foil" style="--d:.2s">الميعاد والمكان</h2>
-      <p class="varea rv" style="--d:.3s">بيظهروا هنا مع باقي التفاصيل بعد تفعيل الدعوة</p>
-    </section>` : '';
-    const nx = data.locked ? null : nextEvent(data);
+    const nx = nextEvent(data);
     const countSec = nx ? `<section class="s-count">${divider(tpl)}<p class="lbl rv">باقي على ${esc(nx.e.label)}</p>${(() => { const c = cdOf(nx.t); return `<div class="cd rv" style="--d:.1s" data-ts="${nx.t}" aria-label="الوقت الباقي"><div><b data-cd="d">${ar(c.d)}</b><small>يوم</small></div><div><b data-cd="h">${ar(c.h)}</b><small>ساعة</small></div><div><b data-cd="m">${ar(c.m)}</b><small>دقيقة</small></div></div>`; })()}</section>`
       : `<section class="s-count">${divider(tpl)}<p class="end foil rv">${esc(o.done)}</p><p class="endn rv">شكرًا إنكم شاركتونا فرحتنا</p></section>`;
     const prog = (data.show_program && data.program.filter(r => r[1] && r[1].trim()).length) ? `<section class="s-prog">${divider(tpl)}<p class="lbl rv">برنامج ${esc(o.ev)}</p><ol class="prog rv" style="--d:.1s">${data.program.filter(r => r[1] && r[1].trim()).map(r => { const [hh, mm] = (r[0] || '20:00').split(':'); const t = new Date(2026, 0, 1, +hh || 0, +mm || 0); return `<li><span>${esc(r[1])}</span><i></i><b>${fmtTime(t)}</b></li>`; }).join('')}</ol></section>` : '';
@@ -201,9 +194,9 @@ window.Nawarona = (() => {
       <p class="sub rv" style="--d:.75s">${esc(w.sub)}</p>
       <div class="cue rv" style="--d:1.2s"><span>اسحب لتحت</span><i></i></div>
     </section>
-    ${data.locked ? lockSec : `${events}
+    ${events}
     ${countSec}
-    <section class="s-month">${divider(tpl)}${monthHTML(data)}</section>`}${galleryHTML(data, tpl)}
+    <section class="s-month">${divider(tpl)}${monthHTML(data)}</section>${galleryHTML(data, tpl)}
     ${prog}
     ${notes}
     <section class="s-rsvp">
@@ -499,5 +492,25 @@ window.Nawarona = (() => {
     return { app, href: app ? url.replace('https://ipn.eg/', 'ipn://') : url, hint: app ? 'لو ظهرلكم سؤال بالإنجليزي أو العربي، دوسوا CONTINUE أو متابعة وهيفتح إنستاباي. ' : '' };
   }
 
-  return { REDUCE, $, ar, esc, nm, TEMPLATES, OCC, OCC_ORDER, NOTE_CHIPS, occOf, wordOf, toDate, instant, fmtTime, parts, pad2, createInvite, slugify, shrinkImage, instapayLink };
+  // ===== معاينة العرسان قبل الدفع: الدعوة كاملة بالشاشة الكاملة جوه صفحتهم هم (اللوحة أو صفحة الدفع) =====
+  // مفيش لينك ليها: البيانات جاية من لوحتهم بالمفتاح، والعنوان فوق ما بيتغيّرش
+  function openPreview(inv, onRsvp) {
+    const back = document.activeElement, box = document.createElement('div');
+    box.className = 'pv'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'معاينة دعوتكم');
+    box.innerHTML = '<div class="pv-in"></div><span class="pv-tag">معاينة ليكم انتو بس</span><button type="button" class="pv-x" aria-label="اقفلوا المعاينة">×</button>';
+    document.body.append(box); document.body.style.overflow = 'hidden';
+    const { slug, ...data } = inv; // من غير slug: لينك «اعملوا دعوتكم» بتاع الضيوف ما يظهرش هنا
+    const inst = createInvite(box.querySelector('.pv-in'), { p: 'pv', getData: () => data, replay: true, onRsvp });
+    function done() {
+      removeEventListener('popstate', done); document.removeEventListener('keydown', esc1);
+      inst.destroy(); box.remove(); document.body.style.overflow = ''; back && back.focus && back.focus();
+    }
+    const esc1 = e => { if (e.key === 'Escape') history.back(); };
+    // زرار الرجوع في الموبايل بيقفل المعاينة بس
+    history.pushState({ pv: 1 }, ''); addEventListener('popstate', done); document.addEventListener('keydown', esc1);
+    box.querySelector('.pv-x').addEventListener('click', () => history.back());
+    box.querySelector('.iv-open')?.focus();
+  }
+
+  return { openPreview, REDUCE, $, ar, esc, nm, TEMPLATES, OCC, OCC_ORDER, NOTE_CHIPS, occOf, wordOf, toDate, instant, fmtTime, parts, pad2, createInvite, slugify, shrinkImage, instapayLink };
 })();

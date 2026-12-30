@@ -566,7 +566,7 @@
   }
   function remember(j) {
     const list = loadOrders();
-    list.unshift({ code: j.orderCode, total: j.total, at: Date.now(), sig: JSON.stringify(orderBody()), invitations: j.invitations.map((x, i) => ({ label: labelOf(S.items[i] || S), slug: x.slug, previewUrl: x.previewUrl, dashboardUrl: x.dashboardUrl })) });
+    list.unshift({ code: j.orderCode, total: j.total, at: Date.now(), sig: JSON.stringify(orderBody()), invitations: j.invitations.map((x, i) => ({ label: labelOf(S.items[i] || S), slug: x.slug, dashboardUrl: x.dashboardUrl })) });
     saveOrders(list);
   }
   let linkId = 0;

@@ -17,7 +17,7 @@ export const payUrl = async (env: Env, origin: string, o: { id: string; code: st
 export const payPage = new Hono<{ Bindings: Env }>();
 payPage.get('/:code', () => new Response(page({
   title: 'نورونا · الدفع',
-  css: ['/assets/page.css', '/assets/dash.css'],
+  css: ['/assets/invite.css', '/assets/page.css', '/assets/dash.css'],
   scripts: ['/assets/invite.js', '/assets/pay.js'],
   bodyClass: 'dash',
   body: '<div id="app" aria-live="polite"><p class="loading">ثانية…</p></div>',

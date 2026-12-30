@@ -1,6 +1,6 @@
 // لوحة المعازيم بتاعة العرسان: الأرقام، الردود، باب الردود، وتعديل بيانات الدعوة.
 (() => {
-  const { esc, ar, OCC, TEMPLATES, NOTE_CHIPS, shrinkImage, instapayLink } = window.Nawarona;
+  const { esc, ar, OCC, TEMPLATES, NOTE_CHIPS, shrinkImage, instapayLink, openPreview } = window.Nawarona;
   const $ = (s, r = document) => r.querySelector(s);
   const app = $('#app');
   const slug = decodeURIComponent(location.pathname.split('/')[2] || '');
@@ -60,8 +60,9 @@
         <div class="linkrow"><input class="inp" id="share" readonly value="${esc(i.shareUrl)}" aria-label="لينك الدعوة"><button class="btn btn-ghost sm" type="button" id="copy-share">انسخ</button></div>
         <div class="acts">
           ${live ? `<a class="btn btn-gold" href="https://wa.me/?text=${encodeURIComponent(waText)}" target="_blank" rel="noopener">ابعتوها واتساب</a><a class="btn btn-ghost" href="${esc(i.shareUrl)}" target="_blank" rel="noopener">افتحوا الدعوة</a>`
-            : `<a class="btn btn-ghost" href="${esc(i.previewUrl)}" target="_blank" rel="noopener">شوفوا المعاينة</a>`}
+            : `<button class="btn btn-ghost" type="button" id="pv-open">شوفوا دعوتكم كاملة</button>`}
         </div>
+        ${live || ended ? '' : '<p class="muted small">المعاينة بتفتح هنا ليكم انتو بس. لينك المعازيم بيشتغل بعد ما نأكد الدفع.</p>'}
       </section>
 
       <section class="card" aria-label="الأعداد">
@@ -88,6 +89,7 @@
     </main>`;
     renderNumbers(); renderList();
     $('#copy-share').addEventListener('click', () => copy($('#share')));
+    $('#pv-open')?.addEventListener('click', () => openPreview(D.invitation, () => toast('دي تجربة، الرد ما اتسجّلش')));
     $('#refresh').addEventListener('click', () => load(true));
     $('#q').addEventListener('input', e => { query = e.target.value; renderList(); });
     $('#chips').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (!b) return; filter = b.dataset.f; document.querySelectorAll('#chips [data-f]').forEach(x => x.setAttribute('aria-pressed', x === b)); renderList(); });

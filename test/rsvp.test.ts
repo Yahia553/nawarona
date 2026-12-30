@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:test';
-import { activate, call, createOrder, ev, inDays, invitation } from './helpers';
+import { activate, adminCookie, call, createOrder, ev, inDays, invitation, previewPath } from './helpers';
 
 let slug = '', invId = '';
 const device = (n: string | number) => `device-${n}-xxxxxxxxxxxx`;
@@ -80,34 +80,32 @@ describe('صفحة الضيف /:slug', () => {
     expect(r.text).toContain('<meta property="og:title" content="دعوة فرح أحمد وسارة">');
     expect(r.text).toMatch(/og:image" content="https:\/\/nawarona.test\/img\/og\/royal\.jpg"/);
     expect(r.headers.get('content-security-policy')).toContain("script-src 'self'");
-    // توكن المعاينة الصح بيفتحها بشريط «معاينة» ومن غير ردود
-    const p = await call(new URL(o.invitations[0].previewUrl).pathname + new URL(o.invitations[0].previewUrl).search);
-    expect(p.text).toContain('class="ribbon wide"');
-    expect(p.text).toContain('"rsvp_open":false');
-    expect((await call(`/${s}?preview=wrong`)).text).toContain('الدعوة لسه بتتجهّز');
   });
 
-  it('قبل الدفع: الميعاد والمكان مش في المعاينة ولا في تاجات الواتساب، وبيظهروا بعد التفعيل', async () => {
+  it('قبل الدفع: لينك المعاينة مش بيفتح لحد غير الأدمن، والعرسان بياخدوا كل التفاصيل من لوحتهم بس', async () => {
     const date = inDays(90);
     const o = await createOrder({ invitations: [invitation({ events: [{ ...ev(date), maps: 'https://maps.app.goo.gl/secretplace' }] })] });
-    const s = o.invitations[0].slug, u = new URL(o.invitations[0].previewUrl), path = u.pathname + u.search;
-    const year = new Intl.NumberFormat('ar-EG', { useGrouping: false }).format(Number(date.slice(0, 4)));
-    const secrets = [date, 'قاعة الياسمين', 'التجمع الخامس', 'secretplace', 'استقبال', 'نرجو عدم اصطحاب الأطفال', year];
-    for (const url of ['/' + s, path]) {
-      const { text } = await call(url);
-      for (const x of secrets) expect(text).not.toContain(x);
+    const { slug: s, auth } = o.invitations[0], path = await previewPath(o.code, s);
+    const secrets = [date, 'قاعة الياسمين', 'التجمع الخامس', 'secretplace', 'استقبال', 'نرجو عدم اصطحاب الأطفال'];
+    // أي حد معاه اللينك، بالتوكن الصح أو الغلط، أو بكوكي أدمن مزوّر
+    for (const [url, headers] of [['/' + s, {}], [path, {}], [`/${s}?preview=wrong`, {}], [path, { cookie: '__Host-nawarona_admin=9999999999999.fake' }]] as const) {
+      const { text } = await call(url, { headers });
+      expect(text).toContain('الدعوة لسه بتتجهّز');
+      for (const x of [...secrets, 'invite-data']) expect(text).not.toContain(x);
     }
-    const p = await call(path);
-    expect(p.text).toContain('"locked":true');
-    expect(p.text).toContain('أحمد');
+    // الأدمن باللينك: كاملة، ومن غير ردود. ومن غير التوكن بيشوف اللي الضيوف شايفينه
+    const h = await adminCookie(), a = await call(path, { headers: h });
+    for (const x of [...secrets, 'class="ribbon wide"', '"rsvp_open":false']) expect(a.text).toContain(x);
+    expect((await call('/' + s, { headers: h })).text).not.toContain('invite-data');
+    // العرسان من لوحتهم بالمفتاح
+    const d = await call('/api/d/' + s, { headers: auth });
+    for (const x of secrets) expect(d.text).toContain(x);
+    expect(d.text).not.toContain('preview');
 
     await activate(o.code);
-    for (const url of ['/' + s, path]) {
-      const { text } = await call(url);
-      for (const x of secrets) expect(text).toContain(x);
-      expect(text).not.toContain('"locked"');
-      expect(text).not.toContain('ribbon wide');
-    }
+    const live = await call('/' + s);
+    for (const x of secrets) expect(live.text).toContain(x);
+    expect(live.text).not.toContain('ribbon wide');
   });
 
   it('المشاهدات بتزيد للناس بس، مش للبوتات ولا المعاينة', async () => {
