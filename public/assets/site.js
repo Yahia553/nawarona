@@ -521,7 +521,7 @@
   }
   function openOrder(force) {
     if (force !== true) {
-      if (!S.started) { goStep(1, { scroll: false }); goDesign(); toast('صمّموا دعوتكم الأول، ببلاش وفي دقايق'); return; }
+      if (!S.started) { goStep(1, { scroll: false }); goDesign(); toast('جهّزوا دعوتكم الأول، مش هتاخد غير دقايق'); return; }
       const bad = firstBadStep(S);
       if (bad) { goStep(bad, { scroll: false }); goDesign(); setTimeout(() => showErrors(stepErrors(S, bad)), 450); toast('فاضل شوية بيانات قبل الطلب'); return; }
       const done = sameOrder();

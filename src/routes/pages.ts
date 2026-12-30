@@ -41,7 +41,7 @@ pages.get('/start', async c => {
   if (!res.ok) return res;
   const page = new HTMLRewriter()
     .on('body', { element: e => { e.setAttribute('class', 'app'); } })
-    .on('title', { element: e => { e.setInnerContent('نورونا | صمّموا دعوة فرحكم ببلاش'); } })
+    .on('title', { element: e => { e.setInnerContent('نورونا | دعوة فرحكم بـ٢٩٩ جنيه'); } })
     // نسخة تانية من الصفحة الرئيسية، فمش لازم تظهر في جوجل
     .on('head', { element: e => { e.append('<meta name="robots" content="noindex">', { html: true }); } })
     .transform(res);
