@@ -17,12 +17,12 @@ export const notFoundPage = () => html(notice({ title: 'نورونا', heading: 
 
 const coupleNames = (r: InvitationRow) => `${r.groom} و${r.bride}`;
 
-/** تاجات معاينة الواتساب: «دعوة فرح أحمد وسارة» + الميعاد + صورة القالب */
-function ogTags(r: InvitationRow, origin: string) {
+/** تاجات معاينة الواتساب: «دعوة فرح أحمد وسارة» + الميعاد + صورة القالب. locked: لسه ما اتدفعتش، فمن غير ميعاد ولا مكان */
+function ogTags(r: InvitationRow, origin: string, locked: boolean) {
   const inv = publicInvite(r), occ = isOccasion(r.occasion) ? OCCASIONS[r.occasion] : OCCASIONS.wedding;
   const main = inv.events[inv.events.length - 1];
   const title = `دعوة ${occ.name} ${coupleNames(r)}`;
-  const desc = main ? `${arabicWhen(main.date, main.time)}، ${main.hall}، ${main.area}` : 'دعوة من نورونا';
+  const desc = locked ? 'الدعوة لسه ماتفعّلتش' : main ? `${arabicWhen(main.date, main.time)}، ${main.hall}، ${main.area}` : 'دعوة من نورونا';
   const tags: [string, string][] = [
     ['og:type', 'website'], ['og:locale', 'ar_EG'], ['og:site_name', 'نورونا'],
     ['og:title', title], ['og:description', desc], ['og:url', `${origin}/${r.slug}`],
@@ -54,15 +54,15 @@ pages.get('/:slug', async c => {
   const row = await getInvitation(c.env.DB, slug);
   if (!row) return notFoundPage();
 
-  const origin = new URL(c.req.url).origin, og = ogTags(row, origin);
-  const status = effectiveStatus(row);
+  const status = effectiveStatus(row), locked = status === 'pending' || status === 'draft';
+  const origin = new URL(c.req.url).origin, og = ogTags(row, origin, locked);
   const pt = c.req.query('preview');
   const preview = !!pt && safeEqual(pt, await previewToken(c.env.SESSION_SECRET, slug));
 
   if (status === 'expired' || status === 'closed') {
     return html(notice({ title: og.title, kicker: 'نورونا', names: coupleNames(row), heading: 'الدعوة انتهت', text: 'شكرًا لكل اللي شاركونا فرحتنا' }));
   }
-  if ((status === 'pending' || status === 'draft') && !preview) {
+  if (locked && !preview) {
     return html(page({
       title: og.title, head: og.head, css: ['/assets/page.css'], bodyClass: 'notice',
       body: `<main class="note-card"><a class="logo" href="/"><img src="/img/logo-mark.webp" alt="" width="57" height="64"><img class="word" src="/img/logo-word.webp" alt="نورونا" width="266" height="96"></a><h1 class="names foilp">${esc(coupleNames(row))}</h1><h2>الدعوة لسه بتتجهّز</h2><p>هتشتغل أول ما العرسان يفعّلوها. ارجعوا للينك ده كمان شوية.</p></main>`,
@@ -73,13 +73,16 @@ pages.get('/:slug', async c => {
   if (active && !preview && !BOTS.test(c.req.header('user-agent') || '')) {
     c.executionCtx.waitUntil(c.env.DB.prepare('UPDATE invitations SET views = views + 1 WHERE id = ?').bind(row.id).run());
   }
-  const data = { ...publicInvite(row), preview, rsvp_open: active && !preview && !!row.rsvp_open };
+  const inv = publicInvite(row);
+  // لينك المعاينة قبل الدفع: التصميم والأسامي بس. الميعاد والمكان والبرنامج والملاحظات ما بيتبعتوش في الصفحة أصلًا
+  const shown = locked ? { ...inv, events: [], program: [], notes: [], locked } : inv;
+  const data = { ...shown, preview, rsvp_open: active && !preview && !!row.rsvp_open };
   return html(page({
     title: og.title, head: og.head,
     css: ['/assets/invite.css', '/assets/guest.css'],
     scripts: ['/assets/invite.js', '/assets/guest.js'],
     body: `<div class="guest-page"><div class="gscreen" id="invite"></div></div>
-${preview ? '<div class="ribbon" aria-label="دي معاينة للعرسان بس">معاينة</div>' : ''}
+${locked ? '<div class="ribbon wide">معاينة، الدعوة لسه ماتفعّلتش</div>' : preview ? '<div class="ribbon" aria-label="دي معاينة للعرسان بس">معاينة</div>' : ''}
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script type="application/json" id="invite-data">${jsonForScript(data)}</script>`,
   }));

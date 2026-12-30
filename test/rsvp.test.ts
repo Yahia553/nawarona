@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { env } from 'cloudflare:test';
-import { activate, call, createOrder } from './helpers';
+import { activate, call, createOrder, ev, inDays, invitation } from './helpers';
 
 let slug = '', invId = '';
 const device = (n: string | number) => `device-${n}-xxxxxxxxxxxx`;
@@ -82,9 +82,32 @@ describe('صفحة الضيف /:slug', () => {
     expect(r.headers.get('content-security-policy')).toContain("script-src 'self'");
     // توكن المعاينة الصح بيفتحها بشريط «معاينة» ومن غير ردود
     const p = await call(new URL(o.invitations[0].previewUrl).pathname + new URL(o.invitations[0].previewUrl).search);
-    expect(p.text).toContain('class="ribbon"');
+    expect(p.text).toContain('class="ribbon wide"');
     expect(p.text).toContain('"rsvp_open":false');
     expect((await call(`/${s}?preview=wrong`)).text).toContain('الدعوة لسه بتتجهّز');
+  });
+
+  it('قبل الدفع: الميعاد والمكان مش في المعاينة ولا في تاجات الواتساب، وبيظهروا بعد التفعيل', async () => {
+    const date = inDays(90);
+    const o = await createOrder({ invitations: [invitation({ events: [{ ...ev(date), maps: 'https://maps.app.goo.gl/secretplace' }] })] });
+    const s = o.invitations[0].slug, u = new URL(o.invitations[0].previewUrl), path = u.pathname + u.search;
+    const year = new Intl.NumberFormat('ar-EG', { useGrouping: false }).format(Number(date.slice(0, 4)));
+    const secrets = [date, 'قاعة الياسمين', 'التجمع الخامس', 'secretplace', 'استقبال', 'نرجو عدم اصطحاب الأطفال', year];
+    for (const url of ['/' + s, path]) {
+      const { text } = await call(url);
+      for (const x of secrets) expect(text).not.toContain(x);
+    }
+    const p = await call(path);
+    expect(p.text).toContain('"locked":true');
+    expect(p.text).toContain('أحمد');
+
+    await activate(o.code);
+    for (const url of ['/' + s, path]) {
+      const { text } = await call(url);
+      for (const x of secrets) expect(text).toContain(x);
+      expect(text).not.toContain('"locked"');
+      expect(text).not.toContain('ribbon wide');
+    }
   });
 
   it('المشاهدات بتزيد للناس بس، مش للبوتات ولا المعاينة', async () => {

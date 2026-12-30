@@ -13,6 +13,8 @@ button,input,select{font:inherit;color:inherit}
 .gscreen{width:100%;max-width:520px;height:100%;position:relative}
 
 .ribbon{position:fixed;top:calc(env(safe-area-inset-top,0px) + 14px);right:calc(env(safe-area-inset-right,0px) + 14px);z-index:60;background:linear-gradient(180deg,#F5DE9F,#C9973F);color:#1A1206;font-size:13px;font-weight:600;padding:4px 14px;border-radius:999px;box-shadow:0 6px 18px -6px rgba(0,0,0,.6);pointer-events:none}
+/* معاينة قبل الدفع: شريط بعرض الدعوة */
+.ribbon.wide{top:0;right:50%;transform:translateX(50%);width:100%;max-width:520px;border-radius:0;text-align:center;font-size:15px;padding:calc(env(safe-area-inset-top,0px) + 7px) 14px 7px}
 
 /* حالات تأكيد الحضور على الدعوة الحقيقية */
 .iv .rsvp-note{font-size:14px;opacity:.85;max-width:22em}
